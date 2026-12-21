@@ -1,7 +1,21 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties()
+if (versionPropsFile.exists()) {
+    FileInputStream(versionPropsFile).use { versionProps.load(it) }
+}
+val versionMajor = (versionProps.getProperty("VERSION_MAJOR") ?: "1").toInt()
+val versionMinor = (versionProps.getProperty("VERSION_MINOR") ?: "0").toInt()
+val versionPatch = (versionProps.getProperty("VERSION_PATCH") ?: "0").toInt()
+val appVersionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
+val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
 android {
     namespace = "com.yang.multiaccountswitcher"
@@ -11,8 +25,8 @@ android {
         applicationId = "com.yang.multiaccountswitcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

@@ -57,6 +57,8 @@ adb shell am instrument -w -e class com.yang.multiaccountswitcher.web.ProfileIso
 APK 輸出位置：
 - Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
 
+> 版號管理：統一由根目錄 `version.properties` 控制（`VERSION_MAJOR` / `VERSION_MINOR` / `VERSION_PATCH`），Gradle 會自動計算 `versionCode = major * 10000 + minor * 100 + patch` 與 `versionName = major.minor.patch`，並顯示於 App「設定」頁底部。
+
 > Debug 與 Release 差異：Debug APK 使用預設 debug key 簽章，且 `src/debug/AndroidManifest.xml` 額外允許 `127.0.0.1` / `localhost` 的 HTTP cleartext（供本機隔離測試伺服器使用）。Release 版本不包含該 debug cleartext 設定。
 
 ---

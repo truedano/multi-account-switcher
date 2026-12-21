@@ -119,4 +119,5 @@
     <string name="external_app_failed">Unable to open external app</string>
     <string name="download_description">Downloading via Multi-Account Switcher</string>
     <string name="download_error_unsupported_scheme">Only http/https file downloads are supported</string>
+    <string name="settings_app_version">Version: v%1$s (%2$d)</string>
 </resources>
