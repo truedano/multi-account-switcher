@@ -1,16 +1,24 @@
 package com.yang.multiaccountswitcher.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,6 +126,27 @@ fun BrowserScreen(
     var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
     var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var pendingWebPermission by remember { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
+    val blobDownloadToken = remember(account.id) { java.util.concurrent.atomic.AtomicReference<Pair<String, String?>?>(null) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    val webPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grantResults ->
+        val pending = pendingWebPermission
+        pendingWebPermission = null
+        if (pending == null) return@rememberLauncherForActivityResult
+        val (request, mapping) = pending
+        val grantedResources = mapping
+            .filter { (_, androidPerm) -> grantResults[androidPerm] == true }
+            .map { (webRes, _) -> webRes }
+            .toTypedArray()
+        if (grantedResources.isNotEmpty()) {
+            request.grant(grantedResources)
+        } else {
+            request.deny()
+        }
+    }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -163,6 +192,8 @@ fun BrowserScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             pendingFileCallback?.onReceiveValue(null)
             pendingFileCallback = null
+            pendingWebPermission?.first?.deny()
+            pendingWebPermission = null
             profileManager.flushCookies(account.id)
             val urlNow = webViewRef?.url
             if (UrlPolicy.isPersistableLastUrl(urlNow)) {
@@ -305,6 +336,36 @@ fun BrowserScreen(
                                 webViewPool.put(account.id, it)
                             }
                             (webView.parent as? ViewGroup)?.removeView(webView)
+                            @SuppressLint("JavascriptInterface")
+                            fun attachBlobBridge() {
+                                webView.removeJavascriptInterface(BLOB_BRIDGE_NAME)
+                                webView.addJavascriptInterface(
+                                    object {
+                                        @JavascriptInterface
+                                        fun saveBlobData(dataUrl: String) {
+                                            val pending = blobDownloadToken.getAndSet(null) ?: return
+                                            val (filename, mimeType) = pending
+                                            val result = DownloadHelper.saveDataUrlToDownloads(
+                                                context = ctx,
+                                                dataUrl = dataUrl,
+                                                suggestedFilename = filename,
+                                                fallbackMimeType = mimeType,
+                                            )
+                                            mainHandler.post {
+                                                result.onSuccess { savedName ->
+                                                    onMessage(UiText.Resource(R.string.browser_download_started, savedName))
+                                                }.onFailure { err ->
+                                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    BLOB_BRIDGE_NAME,
+                                )
+                            }
+                            attachBlobBridge()
+
                             webView.webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
@@ -314,6 +375,7 @@ fun BrowserScreen(
                                     return handleUrlAction(
                                         context = ctx,
                                         url = url,
+                                        isForMainFrame = request.isForMainFrame,
                                         targetWebView = view,
                                         onMessage = onMessage,
                                     )
@@ -373,6 +435,44 @@ fun BrowserScreen(
                                     }
                                 }
 
+                                override fun onPermissionRequest(request: PermissionRequest?) {
+                                    if (request == null) return
+                                    val origin = request.origin
+                                    val isTrustedOrigin = origin?.scheme.equals("https", ignoreCase = true) ||
+                                        origin?.host == "127.0.0.1" ||
+                                        origin?.host == "localhost"
+                                    if (!isTrustedOrigin) {
+                                        request.deny()
+                                        return
+                                    }
+
+                                    val mapping = request.resources.mapNotNull { res ->
+                                        when (res) {
+                                            PermissionRequest.RESOURCE_AUDIO_CAPTURE -> res to Manifest.permission.RECORD_AUDIO
+                                            PermissionRequest.RESOURCE_VIDEO_CAPTURE -> res to Manifest.permission.CAMERA
+                                            else -> null
+                                        }
+                                    }
+                                    if (mapping.isEmpty()) {
+                                        request.deny()
+                                        return
+                                    }
+
+                                    val missingPermissions = mapping
+                                        .map { it.second }
+                                        .distinct()
+                                        .filter {
+                                            ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
+                                        }
+                                    if (missingPermissions.isEmpty()) {
+                                        request.grant(mapping.map { it.first }.toTypedArray())
+                                    } else {
+                                        pendingWebPermission?.first?.deny()
+                                        pendingWebPermission = request to mapping
+                                        webPermissionLauncher.launch(missingPermissions.toTypedArray())
+                                    }
+                                }
+
                                 override fun onCreateWindow(
                                     view: WebView?,
                                     isDialog: Boolean,
@@ -392,6 +492,7 @@ fun BrowserScreen(
                                                     val handledExternally = handleUrlAction(
                                                         context = ctx,
                                                         url = url,
+                                                        isForMainFrame = true,
                                                         targetWebView = view,
                                                         onMessage = onMessage,
                                                     )
@@ -411,6 +512,47 @@ fun BrowserScreen(
                             }
 
                             webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                                val lower = url.trim().lowercase()
+                                if (lower.startsWith("data:")) {
+                                    val filename = UrlPolicy.guessDownloadFilename(url, contentDisposition, mimeType)
+                                    val result = DownloadHelper.saveDataUrlToDownloads(
+                                        context = ctx,
+                                        dataUrl = url,
+                                        suggestedFilename = filename,
+                                        fallbackMimeType = mimeType,
+                                    )
+                                    result.onSuccess { savedName ->
+                                        onMessage(UiText.Resource(R.string.browser_download_started, savedName))
+                                    }.onFailure { err ->
+                                        val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                        onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                    }
+                                    return@setDownloadListener
+                                }
+                                if (lower.startsWith("blob:")) {
+                                    val filename = UrlPolicy.guessDownloadFilename(url, contentDisposition, mimeType)
+                                    blobDownloadToken.set(filename to mimeType)
+                                    val escapedUrl = org.json.JSONObject.quote(url)
+                                    val script = """
+                                        (function() {
+                                          fetch($escapedUrl)
+                                            .then(function(r) { return r.blob(); })
+                                            .then(function(b) {
+                                              var reader = new FileReader();
+                                              reader.onloadend = function() {
+                                                if (reader.result) {
+                                                  window.$BLOB_BRIDGE_NAME.saveBlobData(String(reader.result));
+                                                }
+                                              };
+                                              reader.readAsDataURL(b);
+                                            })
+                                            .catch(function() {});
+                                        })();
+                                    """.trimIndent()
+                                    webView.evaluateJavascript(script, null)
+                                    return@setDownloadListener
+                                }
+
                                 val result = DownloadHelper.enqueue(
                                     context = ctx,
                                     accountId = account.id,
@@ -592,15 +734,19 @@ fun ClearAccountDialog(
     )
 }
 
+private const val BLOB_BRIDGE_NAME = "MasBlobDownloader"
+
 private fun handleUrlAction(
     context: android.content.Context,
     url: String,
+    isForMainFrame: Boolean,
     targetWebView: WebView?,
     onMessage: (UiText) -> Unit,
 ): Boolean {
     return when (val action = UrlPolicy.classify(url)) {
         is UrlAction.OpenInApp -> false
         is UrlAction.OpenExternal -> {
+            if (!isForMainFrame) return false
             val result = ExternalLinkHandler.openExternal(context, action.url)
             if (result is ExternalOpenResult.Failed) {
                 onMessage(result.failure.toUiText())
@@ -608,6 +754,7 @@ private fun handleUrlAction(
             true
         }
         is UrlAction.OpenIntentUri -> {
+            if (!isForMainFrame) return false
             when (val result = ExternalLinkHandler.openIntentUri(context, action.rawUri)) {
                 ExternalOpenResult.OpenedExternal -> Unit
                 is ExternalOpenResult.FallbackInApp -> targetWebView?.loadUrl(result.url)
@@ -616,6 +763,13 @@ private fun handleUrlAction(
             true
         }
         is UrlAction.Block -> {
+            if (!isForMainFrame) {
+                // Avoid spamming snackbars or breaking embedded iframe previews (e.g. data:/about:)
+                val reason = action.reason
+                val isUnsafe = reason is UrlBlockReason.UnsafeScheme &&
+                    reason.scheme in setOf("javascript", "file", "content")
+                return isUnsafe
+            }
             val reasonText = action.reason.toLocalizedString(context)
             onMessage(UiText.Resource(R.string.browser_blocked_link, reasonText))
             true

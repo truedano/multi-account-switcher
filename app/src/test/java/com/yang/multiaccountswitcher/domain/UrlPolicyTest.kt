@@ -63,6 +63,15 @@ class UrlPolicyTest {
     }
 
     @Test
+    fun aboutBlankAndSrcdoc_openInAppButOtherAboutBlocked() {
+        assertEquals(UrlAction.OpenInApp("about:blank"), UrlPolicy.classify("about:blank"))
+        assertEquals(UrlAction.OpenInApp("about:srcdoc"), UrlPolicy.classify("about:srcdoc"))
+        assertFalse(UrlPolicy.isPersistableLastUrl("about:blank"))
+        assertFalse(UrlPolicy.isPersistableLastUrl("about:srcdoc"))
+        assertTrue(UrlPolicy.classify("about:config") is UrlAction.Block)
+    }
+
+    @Test
     fun isPersistableLastUrl_acceptsOnlyHttpHttpsWithHost() {
         assertTrue(UrlPolicy.isPersistableLastUrl("https://example.com/dashboard"))
         assertTrue(UrlPolicy.isPersistableLastUrl("http://localhost:3000"))
