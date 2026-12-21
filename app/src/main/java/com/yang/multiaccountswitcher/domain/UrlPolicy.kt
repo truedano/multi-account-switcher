@@ -1,0 +1,107 @@
+package com.yang.multiaccountswitcher.domain
+
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+sealed interface UrlAction {
+    data class OpenInApp(val url: String) : UrlAction
+    data class OpenExternal(val url: String) : UrlAction
+    data class OpenIntentUri(val rawUri: String) : UrlAction
+    data class Block(val reason: String) : UrlAction
+}
+
+object UrlPolicy {
+    private val inAppSchemes = setOf("http", "https")
+    private val blockedSchemes = setOf("javascript", "data", "file", "content", "about", "blob")
+    private val fallbackRegex = Regex("""S\.browser_fallback_url=([^;]+)""")
+    private val filenameStarRegex = Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE)
+    private val filenameRegex = Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
+
+    fun normalizeStartUrl(raw: String): Result<String> = StartUrlNormalizer.normalize(raw)
+
+    fun classify(rawUrl: String): UrlAction {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) {
+            return UrlAction.Block("空白網址")
+        }
+
+        val colonIndex = trimmed.indexOf(':')
+        if (colonIndex <= 0) {
+            return UrlAction.Block("不支援相對路徑或無效網址")
+        }
+
+        val scheme = trimmed.substring(0, colonIndex).lowercase()
+        if (!scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }) {
+            return UrlAction.Block("無效的 URL scheme")
+        }
+
+        return when {
+            scheme in blockedSchemes -> UrlAction.Block("基於安全性阻擋 $scheme 連結")
+            scheme == "intent" -> UrlAction.OpenIntentUri(trimmed)
+            scheme in inAppSchemes -> {
+                if (isPersistableLastUrl(trimmed)) {
+                    UrlAction.OpenInApp(trimmed)
+                } else {
+                    UrlAction.Block("無效的 http/https 網址")
+                }
+            }
+            else -> UrlAction.OpenExternal(trimmed)
+        }
+    }
+
+    fun isPersistableLastUrl(rawUrl: String?): Boolean {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        val uri = try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return scheme in inAppSchemes && !uri.host.isNullOrBlank()
+    }
+
+    fun extractFallbackUrl(intentUri: String): String? {
+        val match = fallbackRegex.find(intentUri) ?: return null
+        val decoded = try {
+            URLDecoder.decode(match.groupValues[1], StandardCharsets.UTF_8.name())
+        } catch (_: Exception) {
+            return null
+        }
+        return decoded.takeIf { isPersistableLastUrl(it) }
+    }
+
+    fun guessDownloadFilename(
+        url: String,
+        contentDisposition: String?,
+        mimeType: String?,
+    ): String {
+        val fromDisposition = contentDisposition?.let { header ->
+            filenameStarRegex.find(header)?.groupValues?.getOrNull(1)?.let { encoded ->
+                runCatching {
+                    URLDecoder.decode(encoded.trim(), StandardCharsets.UTF_8.name())
+                }.getOrNull()
+            } ?: filenameRegex.find(header)?.groupValues?.getOrNull(1)?.trim()
+        }
+
+        val fromUrl = runCatching {
+            URI(url).path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { raw ->
+                URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
+            }
+        }.getOrNull()
+
+        val rawName = fromDisposition?.takeIf { it.isNotBlank() }
+            ?: fromUrl
+            ?: return "download"
+
+        val sanitized = rawName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("""[<>:"|?*\u0000-\u001F]"""), "_")
+            .trim()
+            .trim('.')
+
+        return sanitized.ifEmpty { "download" }
+    }
+}
