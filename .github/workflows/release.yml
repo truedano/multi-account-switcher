@@ -64,7 +64,9 @@ jobs:
           STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
           KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
           KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
 
       - name: Rename APK for Release
         run: |
