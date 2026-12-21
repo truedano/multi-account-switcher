@@ -179,6 +179,10 @@ class AppViewModel(
         viewModelScope.launch { repository.moveAccountDown(accountId) }
     }
 
+    fun reorderAccounts(orderedIds: List<String>) {
+        viewModelScope.launch { repository.reorderAccounts(orderedIds) }
+    }
+
     fun updateGlobalStartUrl(rawUrl: String): String? {
         val normalized = UrlPolicy.normalizeStartUrl(rawUrl)
         if (normalized.isFailure) {

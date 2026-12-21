@@ -25,4 +25,11 @@ object AccountOrderer {
 
     fun normalize(accounts: List<Account>): List<Account> =
         accounts.mapIndexed { index, account -> account.copy(sortOrder = index) }
+
+    fun reorder(accounts: List<Account>, orderedIds: List<String>): List<Account> {
+        val byId = accounts.associateBy { it.id }
+        val ordered = orderedIds.mapNotNull { byId[it] }
+        val remaining = accounts.filterNot { it.id in orderedIds }
+        return normalize(ordered + remaining)
+    }
 }

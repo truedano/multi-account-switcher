@@ -39,9 +39,9 @@ class AppUiTest {
     }
 
     @Test
-    fun accountList_displaysAccountsAndTriggersReorderAndEdit() {
-        var movedUpId: String? = null
-        var movedDownId: String? = null
+    fun accountList_displaysAccountsAndMoreMenuActions() {
+        var clearedId: String? = null
+        var deletedId: String? = null
         var savedName: String? = null
 
         composeRule.setContent {
@@ -53,8 +53,6 @@ class AppUiTest {
                     ),
                     onOpenAccount = {},
                     onOpenSettings = {},
-                    onMoveUp = { movedUpId = it },
-                    onMoveDown = { movedDownId = it },
                     onEditAccount = { _, newName, _, _ ->
                         if (newName.isBlank()) "帳號名稱不可為空白"
                         else {
@@ -62,6 +60,8 @@ class AppUiTest {
                             null
                         }
                     },
+                    onClearAccountData = { clearedId = it },
+                    onDeleteAccount = { deletedId = it },
                 )
             }
         }
@@ -69,13 +69,9 @@ class AppUiTest {
         composeRule.onNodeWithTag("account_card_acc_01").assertIsDisplayed()
         composeRule.onNodeWithText("帳號 1").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("下移 帳號 1").performClick()
-        assertEquals("acc_01", movedDownId)
-
-        composeRule.onNodeWithContentDescription("上移 帳號 2").performClick()
-        assertEquals("acc_02", movedUpId)
-
-        composeRule.onNodeWithContentDescription("編輯 帳號 1").performClick()
+        // More menu -> Edit -> validate blank -> save
+        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
+        composeRule.onNodeWithText("編輯帳號").performClick()
         composeRule.onNodeWithText("帳號名稱").performTextClearance()
         composeRule.onNodeWithText("儲存").performClick()
         composeRule.onNodeWithText("帳號名稱不可為空白").assertIsDisplayed()
@@ -83,6 +79,18 @@ class AppUiTest {
         composeRule.onNodeWithText("帳號名稱").performTextInput("主帳號")
         composeRule.onNodeWithText("儲存").performClick()
         assertEquals("主帳號", savedName)
+
+        // More menu -> Clear login data
+        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
+        composeRule.onNodeWithText("清除登入資料").performClick()
+        composeRule.onNodeWithText("確定清除").performClick()
+        assertEquals("acc_01", clearedId)
+
+        // More menu -> Delete account slot
+        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
+        composeRule.onNodeWithText("刪除帳號槽位").performClick()
+        composeRule.onNodeWithText("確定刪除").performClick()
+        assertEquals("acc_01", deletedId)
     }
 
     @Test

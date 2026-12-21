@@ -25,6 +25,7 @@ interface AccountRepository {
     suspend fun updateAccountGroup(accountId: String, group: String?): Result<Unit>
     suspend fun moveAccountUp(accountId: String)
     suspend fun moveAccountDown(accountId: String)
+    suspend fun reorderAccounts(orderedIds: List<String>)
     suspend fun updateGlobalStartUrl(rawUrl: String): Result<String>
     suspend fun addSavedStartUrl(rawUrl: String): Result<String>
     suspend fun removeSavedStartUrl(url: String)
@@ -175,6 +176,13 @@ class DataStoreAccountRepository(
         dataStore.edit { prefs ->
             val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
             prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.moveDown(current, accountId))
+        }
+    }
+
+    override suspend fun reorderAccounts(orderedIds: List<String>) {
+        dataStore.edit { prefs ->
+            val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+            prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.reorder(current, orderedIds))
         }
     }
 

@@ -146,10 +146,12 @@ class MainActivity : ComponentActivity() {
                                 warmAccountIds = state.warmAccountIds,
                                 onOpenAccount = vm::openAccount,
                                 onOpenSettings = vm::openSettings,
-                                onMoveUp = vm::moveAccountUp,
-                                onMoveDown = vm::moveAccountDown,
+                                onReorderAccounts = vm::reorderAccounts,
                                 onEditAccount = vm::renameAndEditAccount,
                                 onAddAccount = vm::addAccount,
+                                onClearAccountData = { accountId ->
+                                    vm.clearAccountData(accountId, activeWebView = null, onCompleted = {})
+                                },
                                 onDeleteAccount = vm::deleteAccount,
                                 modifier = Modifier.padding(innerPadding),
                             )

@@ -47,4 +47,11 @@ class AccountOrdererTest {
         val result = AccountOrderer.moveUp(sampleAccounts(), "unknown")
         assertEquals(listOf("acc_01", "acc_02", "acc_03", "acc_04"), result.map { it.id })
     }
+
+    @Test
+    fun reorder_appliesGivenIdsAndKeepsRemainingInOrder() {
+        val result = AccountOrderer.reorder(sampleAccounts(), listOf("acc_03", "acc_01"))
+        assertEquals(listOf("acc_03", "acc_01", "acc_02", "acc_04"), result.map { it.id })
+        assertEquals(listOf(0, 1, 2, 3), result.map { it.sortOrder })
+    }
 }

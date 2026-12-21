@@ -2,13 +2,14 @@ package com.yang.multiaccountswitcher.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,19 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -38,23 +42,34 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AppSettings
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
@@ -68,14 +83,15 @@ fun AccountListScreen(
     warmAccountIds: Set<String> = emptySet(),
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onMoveUp: (String) -> Unit,
-    onMoveDown: (String) -> Unit,
+    onReorderAccounts: (List<String>) -> Unit = {},
     onEditAccount: (accountId: String, newName: String, startUrlOverride: String?, group: String?) -> String?,
     onAddAccount: (name: String?, startUrlOverride: String?, group: String?) -> String? = { _, _, _ -> null },
+    onClearAccountData: (accountId: String) -> Unit = {},
     onDeleteAccount: (accountId: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var editingAccount by remember { mutableStateOf<Account?>(null) }
+    var clearingAccount by remember { mutableStateOf<Account?>(null) }
     var deletingAccount by remember { mutableStateOf<Account?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
@@ -86,9 +102,66 @@ fun AccountListScreen(
             .sorted()
     }
     val effectiveSelectedGroup = selectedGroup?.takeIf { it in availableGroups }
-    val visibleAccounts = remember(settings.accounts, effectiveSelectedGroup) {
+    val filteredAccounts = remember(settings.accounts, effectiveSelectedGroup) {
         if (effectiveSelectedGroup == null) settings.accounts
         else settings.accounts.filter { it.group?.trim() == effectiveSelectedGroup }
+    }
+
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragInitialItemOffset by remember { mutableFloatStateOf(0f) }
+    var dragTotalDeltaY by remember { mutableFloatStateOf(0f) }
+    var workingList by remember { mutableStateOf(filteredAccounts) }
+
+    LaunchedEffect(filteredAccounts, draggingId) {
+        if (draggingId == null) {
+            workingList = filteredAccounts
+        }
+    }
+
+    val latestAllAccounts by rememberUpdatedState(settings.accounts)
+    val latestFilteredAccounts by rememberUpdatedState(filteredAccounts)
+    val latestSelectedGroup by rememberUpdatedState(effectiveSelectedGroup)
+    val latestOnReorder by rememberUpdatedState(onReorderAccounts)
+
+    fun commitReorder() {
+        val currentWorking = workingList
+        val selected = latestSelectedGroup
+        val finalIds = if (selected == null) {
+            currentWorking.map { it.id }
+        } else {
+            val queue = ArrayDeque(currentWorking.map { it.id })
+            val visibleSet = queue.toSet()
+            latestAllAccounts.map { account ->
+                if (account.id in visibleSet) queue.removeFirst() else account.id
+            }
+        }
+        latestOnReorder(finalIds)
+    }
+
+    fun trySwapDraggedItem(accountId: String) {
+        val visibleItems = listState.layoutInfo.visibleItemsInfo
+        val draggedInfo = visibleItems.firstOrNull { it.key == accountId } ?: return
+        val draggedCenter = dragInitialItemOffset + dragTotalDeltaY + draggedInfo.size / 2f
+
+        val targetInfo = visibleItems.firstOrNull { other ->
+            other.key != accountId &&
+                other.key is String &&
+                workingList.any { it.id == other.key } &&
+                draggedCenter in other.offset.toFloat()..(other.offset + other.size).toFloat()
+        } ?: return
+
+        val fromIndex = workingList.indexOfFirst { it.id == accountId }
+        val toIndex = workingList.indexOfFirst { it.id == targetInfo.key }
+        if (fromIndex == -1 || toIndex == -1 || fromIndex == toIndex) return
+
+        val mutable = workingList.toMutableList()
+        val item = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, item)
+        workingList = mutable
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     Scaffold(
@@ -134,6 +207,8 @@ fun AccountListScreen(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
+            userScrollEnabled = draggingId == null,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -193,10 +268,19 @@ fun AccountListScreen(
                 }
             }
 
-            itemsIndexed(
-                items = visibleAccounts,
-                key = { _, account -> account.id },
-            ) { index, account ->
+            items(
+                items = workingList,
+                key = { account -> account.id },
+            ) { account ->
+                val isDragging = draggingId == account.id
+                val currentLayoutOffset = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.key == account.id }?.offset?.toFloat() ?: 0f
+                val effectiveTranslationY = if (isDragging) {
+                    (dragInitialItemOffset + dragTotalDeltaY) - currentLayoutOffset
+                } else {
+                    0f
+                }
+
                 val effectiveUrl = account.startUrl?.takeIf { it.isNotBlank() }
                     ?: settings.globalStartUrl
                 val urlPart = compactUrlLabel(account.lastUrl?.takeIf { it.isNotBlank() } ?: effectiveUrl)
@@ -205,120 +289,268 @@ fun AccountListScreen(
                 } else {
                     urlPart
                 }
-                val globalIndex = settings.accounts.indexOfFirst { it.id == account.id }
                 val isWarm = account.id in warmAccountIds
                 val badgeColor = accountBadgeColor(account.id)
                 val badgeText = account.displayName.trim().take(1).ifEmpty { "#" }
+                var menuExpanded by remember { mutableStateOf(false) }
 
-                Card(
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        when (value) {
+                            SwipeToDismissBoxValue.StartToEnd -> {
+                                editingAccount = account
+                                false
+                            }
+                            SwipeToDismissBoxValue.EndToStart -> {
+                                deletingAccount = account
+                                false
+                            }
+                            SwipeToDismissBoxValue.Settled -> false
+                        }
+                    },
+                    positionalThreshold = { totalDistance -> totalDistance * 0.28f },
+                )
+
+                val placementModifier = if (isDragging) Modifier else Modifier.animateItem()
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("account_card_${account.id}")
-                        .clickable { onOpenAccount(account.id) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        .then(placementModifier)
+                        .zIndex(if (isDragging) 10f else 0f)
+                        .graphicsLayer {
+                            translationY = effectiveTranslationY
+                            scaleX = if (isDragging) 1.03f else 1f
+                            scaleY = if (isDragging) 1.03f else 1f
+                            shadowElevation = if (isDragging) 16f else 0f
+                        },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(42.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = draggingId == null,
+                        enableDismissFromEndToStart = draggingId == null,
+                        backgroundContent = {
+                            val direction = dismissState.dismissDirection
+                            val bgColor = when (direction) {
+                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primary
+                                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error
+                                SwipeToDismissBoxValue.Settled -> Color.Transparent
+                            }
+                            val alignment = when (direction) {
+                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                else -> Alignment.CenterEnd
+                            }
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(badgeColor),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(bgColor)
+                                    .padding(horizontal = 20.dp),
+                                contentAlignment = alignment,
                             ) {
-                                Text(
-                                    text = badgeText,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            if (isWarm) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .align(Alignment.BottomEnd)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(2.dp)
-                                        .clip(CircleShape)
-                                        .background(WarmGreen),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = account.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (isWarm) {
-                                    Text(
-                                        text = "秒切",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = WarmGreen,
-                                        fontWeight = FontWeight.Medium,
-                                    )
+                                when (direction) {
+                                    SwipeToDismissBoxValue.StartToEnd -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                            )
+                                            Text(
+                                                text = "編輯",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                    SwipeToDismissBoxValue.EndToStart -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "刪除",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                            )
+                                        }
+                                    }
+                                    SwipeToDismissBoxValue.Settled -> Unit
                                 }
                             }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveUp(account.id) },
-                            enabled = globalIndex > 0,
-                            modifier = Modifier.size(36.dp),
+                        },
+                    ) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("account_card_${account.id}")
+                                .pointerInput(account.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            val info = listState.layoutInfo.visibleItemsInfo
+                                                .firstOrNull { it.key == account.id }
+                                            dragInitialItemOffset = info?.offset?.toFloat() ?: 0f
+                                            dragTotalDeltaY = 0f
+                                            draggingId = account.id
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragEnd = {
+                                            if (draggingId == account.id) {
+                                                commitReorder()
+                                                draggingId = null
+                                                dragTotalDeltaY = 0f
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            if (draggingId == account.id) {
+                                                workingList = latestFilteredAccounts
+                                                draggingId = null
+                                                dragTotalDeltaY = 0f
+                                            }
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragTotalDeltaY += dragAmount.y
+                                            trySwapDraggedItem(account.id)
+                                        },
+                                    )
+                                }
+                                .clickable(enabled = draggingId == null) { onOpenAccount(account.id) },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isDragging) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            ),
+                            elevation = CardDefaults.cardElevation(
+                                defaultElevation = if (isDragging) 10.dp else 1.dp,
+                            ),
                         ) {
-                            Icon(
-                                Icons.Default.KeyboardArrowUp,
-                                contentDescription = "上移 ${account.displayName}",
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveDown(account.id) },
-                            enabled = globalIndex in 0 until settings.accounts.lastIndex,
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.KeyboardArrowDown,
-                                contentDescription = "下移 ${account.displayName}",
-                            )
-                        }
-                        IconButton(
-                            onClick = { editingAccount = account },
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.Edit,
-                                contentDescription = "編輯 ${account.displayName}",
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(42.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeColor),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    if (isWarm) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .align(Alignment.BottomEnd)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .padding(2.dp)
+                                                .clip(CircleShape)
+                                                .background(WarmGreen),
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = account.displayName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isWarm) {
+                                            Text(
+                                                text = "秒切",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = WarmGreen,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                Box {
+                                    IconButton(
+                                        onClick = { menuExpanded = true },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.MoreVert,
+                                            contentDescription = "更多操作 ${account.displayName}",
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = menuExpanded,
+                                        onDismissRequest = { menuExpanded = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("編輯帳號") },
+                                            onClick = {
+                                                menuExpanded = false
+                                                editingAccount = account
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("清除登入資料") },
+                                            onClick = {
+                                                menuExpanded = false
+                                                clearingAccount = account
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    "刪除帳號槽位",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                deletingAccount = account
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -346,16 +578,23 @@ fun AccountListScreen(
             savedStartUrls = settings.savedStartUrls,
             existingGroups = availableGroups,
             onDismiss = { editingAccount = null },
-            onRequestDelete = {
-                editingAccount = null
-                deletingAccount = account
-            },
             onSave = { newName, urlOverride, group ->
                 val error = onEditAccount(account.id, newName, urlOverride, group)
                 if (error == null) {
                     editingAccount = null
                 }
                 error
+            },
+        )
+    }
+
+    clearingAccount?.let { account ->
+        ClearAccountDialog(
+            accountName = account.displayName,
+            onDismiss = { clearingAccount = null },
+            onConfirm = {
+                clearingAccount = null
+                onClearAccountData(account.id)
             },
         )
     }
@@ -506,7 +745,6 @@ private fun AccountEditDialog(
     savedStartUrls: List<String>,
     existingGroups: List<String>,
     onDismiss: () -> Unit,
-    onRequestDelete: () -> Unit,
     onSave: (name: String, urlOverride: String?, group: String?) -> String?,
 ) {
     var nameText by remember(account.id) { mutableStateOf(account.displayName) }
@@ -588,9 +826,6 @@ private fun AccountEditDialog(
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                }
-                TextButton(onClick = onRequestDelete) {
-                    Text("刪除此帳號槽位", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
