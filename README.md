@@ -23,10 +23,11 @@
 - **瀏覽與檔案處理**：
   - 系統返回鍵優先回 WebView 上一頁，無歷史才回帳號列表；提供「回起始網址」、「重新整理」、「載入進度條」。
   - 外部連結（`tel:`、`mailto:`、`sms:`、`intent:`）交給系統 App；`intent://` 會清除 `component` / `selector` 並支援 `browser_fallback_url`。
-  - 阻擋 `javascript:`、`data:`、`file:`、`content:`。
+  - 放行 `blob:http(s)`、`about:blank`、`about:srcdoc`（僅 App 內開啟、不存入 `lastUrl`），並以 `isForMainFrame` 避免子框架預覽誤跳阻擋提示；維持阻擋 `javascript:`、`file:`、`content:`。
   - SSL 錯誤不會自動忽略，跳出對話框由使用者決定。
+  - 支援網頁麥克風／相機權限請求（`onPermissionRequest`，僅限 `https` 或本機測試來源）。
   - 檔案上傳（`<input type="file">`）取消時安全回傳 `null`，避免 WebView 上傳卡死。
-  - 檔案下載交給系統 `DownloadManager`，帶入該帳號 `Profile` 的 `Cookie`、`User-Agent`、`Referer` 與 `Content-Disposition` 推測檔名。
+  - 檔案下載：`http/https` 交給系統 `DownloadManager`（帶入該帳號 `Profile` 的 `Cookie`、`User-Agent`、`Referer`）；`blob:` / `data:` 檔案透過單次 token 保護的 `MasBlobDownloader` 寫入系統 `Downloads`（Android 10+ 走 `MediaStore.Downloads`）。
 - **版號管理與 GitHub Releases 自動更新**：
   - 集中由根目錄 `version.properties` 管理版號（自動計算 `versionCode` 與 `versionName`），顯示於首頁標題旁與設定頁底部。
   - 內建零額外依賴的 `AppUpdateManager`（`HttpURLConnection` + `org.json`）：啟動時靜默檢查，設定頁提供「檢查更新」按鈕；偵測到新版 APK 後支援進度條下載、`FileProvider` 安裝與 Android 8+ 未知來源權限引導。
@@ -97,6 +98,7 @@ APK 輸出位置：
 - 權限清單：
   - `android.permission.INTERNET`：載入使用者設定的網頁服務與檢查 GitHub Releases 更新。
   - `android.permission.REQUEST_INSTALL_PACKAGES`：供 App 內下載新版本 APK 後呼叫系統安裝器。
+  - `android.permission.RECORD_AUDIO` / `android.permission.CAMERA`：供網頁語音輸入或拍照功能（僅在可信任 `https` 網頁請求時跳系統詢問，且裝置無麥克風／相機仍可安裝）。
   - `android.permission.WRITE_EXTERNAL_STORAGE`（`maxSdkVersion="28"`）：僅供 Android 8～9 透過 `DownloadManager` 寫入 Downloads；Android 10+ 不需此權限。
 
 ---
@@ -105,7 +107,7 @@ APK 輸出位置：
 
 1. **System WebView 版本過舊**：`MULTI_PROFILE` 需要較新的 **Android System WebView**（Android 11 以上只要從 Google Play 更新即可）。若出現「裝置尚未支援多帳號隔離」，請至 Google Play 商店更新「Android System WebView」後重開 App。
 2. **檔案下載限制**：系統 `DownloadManager` 不會執行網頁 JS。若網站下載走 `POST`、需要額外 Bearer token 或跨網域多次 redirect 驗證，可能會下載失敗。
-3. **`setSupportMultipleWindows` / `useWideViewPort`**：為避免部分現代響應式網站（如 `muse.ai`）在 WebView 下排版異常白屏，`WebViewFactory` 預設關閉 `useWideViewPort`、`loadWithOverviewMode` 與 `setSupportMultipleWindows`。
+3. **`useWideViewPort` / `loadWithOverviewMode`**：為避免部分現代響應式網站（如 `muse.ai`）在 WebView 下排版異常白屏，`WebViewFactory` 預設關閉 `useWideViewPort` 與 `loadWithOverviewMode`，但已開啟 `setSupportMultipleWindows(true)` 支援 `target="_blank"` / `window.open()` 導流。
 4. **MIUI 實機跑 Compose UI 測試（`AppUiTest`）**：小米 MIUI 預設阻擋測試框架從背景啟動 Activity（`GET_INTENT_SENDER_INTENT`），需在「設定 → 應用程式 → 多帳號切換 → 其他權限」開啟「後台彈出介面」，或改在模擬器／Android 16 裝置執行 `AppUiTest`。
 5. **Google OAuth 限制**：部分服務若禁止在 WebView 內使用 Google 登入，本 App **不會**偽造 User-Agent 繞過，請改用該服務的帳號／密碼或信箱登入。
 6. **GitHub 自動更新限制**：`/releases/latest` 免 token API 僅支援 **Public** repository。若 repo 為 Private 或尚未發布任何 Release，檢查更新會回報 404 提示。
