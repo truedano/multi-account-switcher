@@ -1,5 +1,6 @@
 package com.yang.multiaccountswitcher.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -36,6 +37,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,7 @@ import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AppSettings
 import com.yang.multiaccountswitcher.ui.UiText
+import com.yang.multiaccountswitcher.ui.theme.AppTheme
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
 import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
@@ -176,22 +180,25 @@ fun AccountListScreen(
                 title = {
                     Column {
                         Row(
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 2.dp),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                         Text(
@@ -221,6 +228,7 @@ fun AccountListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
+                shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
@@ -276,13 +284,40 @@ fun AccountListScreen(
                         FilterChip(
                             selected = effectiveSelectedGroup == null,
                             onClick = { selectedGroup = null },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = effectiveSelectedGroup == null,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = Color.Transparent,
+                            ),
                             label = { Text(stringResource(R.string.account_filter_all, settings.accounts.size)) },
                         )
                         availableGroups.forEach { groupName ->
                             val count = settings.accounts.count { it.group?.trim() == groupName }
+                            val isSelected = effectiveSelectedGroup == groupName
                             FilterChip(
-                                selected = effectiveSelectedGroup == groupName,
+                                selected = isSelected,
                                 onClick = { selectedGroup = groupName },
+                                shape = CircleShape,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    selectedBorderColor = Color.Transparent,
+                                ),
                                 label = { Text(stringResource(R.string.account_filter_group, groupName, count)) },
                             )
                         }
@@ -452,15 +487,16 @@ fun AccountListScreen(
                                 }
                                 .clickable(enabled = draggingId == null) { onOpenAccount(account.id) },
                             shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isDragging) {
-                                    MaterialTheme.colorScheme.surfaceVariant
+                                    MaterialTheme.colorScheme.surfaceContainerLow
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    MaterialTheme.colorScheme.surfaceContainerLowest
                                 },
                             ),
                             elevation = CardDefaults.cardElevation(
-                                defaultElevation = if (isDragging) 10.dp else 1.dp,
+                                defaultElevation = if (isDragging) 8.dp else 0.5.dp,
                             ),
                         ) {
                             Row(
@@ -520,8 +556,12 @@ fun AccountListScreen(
                                             Text(
                                                 text = stringResource(R.string.common_warm_badge),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = WarmGreen,
-                                                fontWeight = FontWeight.Medium,
+                                                color = AppTheme.extraColors.onCachedContainer,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(AppTheme.extraColors.cachedContainer)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                                             )
                                         }
                                     }

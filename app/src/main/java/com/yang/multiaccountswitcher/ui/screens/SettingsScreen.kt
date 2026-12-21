@@ -1,6 +1,8 @@
 package com.yang.multiaccountswitcher.ui.screens
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,14 +46,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
+import com.yang.multiaccountswitcher.BuildConfig
 import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.ui.UiText
-import com.yang.multiaccountswitcher.BuildConfig
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -75,7 +83,12 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -101,89 +114,119 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.settings_language_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
                     ) {
-                        LanguageChip(
-                            label = stringResource(R.string.settings_language_system),
-                            selected = currentLanguageTag.isEmpty(),
-                            onClick = {
-                                currentLanguageTag = ""
-                                AppCompatDelegate.setApplicationLocales(
-                                    LocaleListCompat.getEmptyLocaleList(),
-                                )
-                            },
-                        )
-                        LanguageChip(
-                            label = stringResource(R.string.settings_language_en),
-                            selected = currentLanguageTag == TAG_ENGLISH,
-                            onClick = {
-                                currentLanguageTag = TAG_ENGLISH
-                                AppCompatDelegate.setApplicationLocales(
-                                    LocaleListCompat.forLanguageTags(TAG_ENGLISH),
-                                )
-                            },
-                        )
-                        LanguageChip(
-                            label = stringResource(R.string.settings_language_zh_hant),
-                            selected = currentLanguageTag == TAG_TRADITIONAL_CHINESE,
-                            onClick = {
-                                currentLanguageTag = TAG_TRADITIONAL_CHINESE
-                                AppCompatDelegate.setApplicationLocales(
-                                    LocaleListCompat.forLanguageTags(TAG_TRADITIONAL_CHINESE),
-                                )
-                            },
-                        )
+                        FlowRow(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            LanguageChip(
+                                label = stringResource(R.string.settings_language_system),
+                                selected = currentLanguageTag.isEmpty(),
+                                onClick = {
+                                    currentLanguageTag = ""
+                                    AppCompatDelegate.setApplicationLocales(
+                                        LocaleListCompat.getEmptyLocaleList(),
+                                    )
+                                },
+                            )
+                            LanguageChip(
+                                label = stringResource(R.string.settings_language_zh_hant),
+                                selected = currentLanguageTag == TAG_TRADITIONAL_CHINESE,
+                                onClick = {
+                                    currentLanguageTag = TAG_TRADITIONAL_CHINESE
+                                    AppCompatDelegate.setApplicationLocales(
+                                        LocaleListCompat.forLanguageTags(TAG_TRADITIONAL_CHINESE),
+                                    )
+                                },
+                            )
+                            LanguageChip(
+                                label = stringResource(R.string.settings_language_en),
+                                selected = currentLanguageTag == TAG_ENGLISH,
+                                onClick = {
+                                    currentLanguageTag = TAG_ENGLISH
+                                    AppCompatDelegate.setApplicationLocales(
+                                        LocaleListCompat.forLanguageTags(TAG_ENGLISH),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
 
             item(key = "add_url_section") {
                 Column(
-                    modifier = Modifier.padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.settings_urls_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    OutlinedTextField(
-                        value = urlInput,
-                        onValueChange = {
-                            urlInput = it
-                            errorText = null
-                        },
-                        label = { Text(stringResource(R.string.settings_url_input_label)) },
-                        placeholder = { Text(stringResource(R.string.settings_url_input_placeholder)) },
-                        isError = errorText != null,
-                        supportingText = {
-                            if (errorText != null) {
-                                Text(errorText!!.asString())
-                            } else {
-                                Text(stringResource(R.string.settings_url_input_helper))
-                            }
-                        },
-                        singleLine = true,
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = {
-                            val err = onAddSavedStartUrl(urlInput)
-                            errorText = err
-                            if (err == null) {
-                                urlInput = ""
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_add_url_button))
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = urlInput,
+                                onValueChange = {
+                                    urlInput = it
+                                    errorText = null
+                                },
+                                label = { Text(stringResource(R.string.settings_url_input_label)) },
+                                placeholder = { Text(stringResource(R.string.settings_url_input_placeholder)) },
+                                isError = errorText != null,
+                                shape = RoundedCornerShape(12.dp),
+                                supportingText = {
+                                    if (errorText != null) {
+                                        Text(errorText!!.asString())
+                                    } else {
+                                        Text(stringResource(R.string.settings_url_input_helper))
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Button(
+                                onClick = {
+                                    val err = onAddSavedStartUrl(urlInput)
+                                    errorText = err
+                                    if (err == null) {
+                                        urlInput = ""
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_add_url_button))
+                            }
+                        }
                     }
                 }
             }
@@ -194,6 +237,7 @@ fun SettingsScreen(
                         text = stringResource(R.string.settings_urls_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
             } else {
@@ -201,29 +245,44 @@ fun SettingsScreen(
                     val isDefault = url == currentGlobalStartUrl
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isDefault) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         ),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = compactUrlLabel(url),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = compactUrlLabel(url),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isDefault) {
+                                        Text(
+                                            text = stringResource(R.string.settings_url_default_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = url,
                                     style = MaterialTheme.typography.bodySmall,
@@ -232,15 +291,7 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (isDefault) {
-                                Text(
-                                    text = stringResource(R.string.settings_url_default_badge),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                )
-                            } else {
+                            if (!isDefault) {
                                 TextButton(onClick = { onSaveGlobalStartUrl(url) }) {
                                     Text(stringResource(R.string.settings_url_set_default))
                                 }
@@ -249,6 +300,7 @@ fun SettingsScreen(
                                 Icon(
                                     Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.settings_url_remove_cd, url),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -259,37 +311,50 @@ fun SettingsScreen(
             item(key = "privacy_note") {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_privacy_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_privacy_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.settings_app_version,
-                            BuildConfig.VERSION_NAME,
-                            BuildConfig.VERSION_CODE,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_privacy_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_privacy_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.settings_app_version,
+                                BuildConfig.VERSION_NAME,
+                                BuildConfig.VERSION_CODE,
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedButton(
                         onClick = onCheckForUpdates,
                         enabled = !isCheckingUpdate,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                     ) {
                         Text(
                             text = stringResource(
                                 if (isCheckingUpdate) R.string.update_checking
                                 else R.string.update_check_button,
                             ),
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -307,6 +372,19 @@ private fun LanguageChip(
     FilterChip(
         selected = selected,
         onClick = onClick,
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = Color.Transparent,
+        ),
         label = { Text(label) },
     )
 }

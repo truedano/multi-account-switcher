@@ -23,6 +23,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +38,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -85,6 +88,7 @@ import com.yang.multiaccountswitcher.domain.UrlAction
 import com.yang.multiaccountswitcher.domain.UrlBlockReason
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 import com.yang.multiaccountswitcher.ui.UiText
+import com.yang.multiaccountswitcher.ui.theme.AppTheme
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
 import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
@@ -212,28 +216,46 @@ fun BrowserScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ),
                 title = {
                     Row(
                         modifier = Modifier.clickable { showAccountSwitcher = true },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(accountBadgeColor(account.id)),
+                            modifier = Modifier.size(32.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = account.displayName.trim().take(1).ifEmpty { "#" },
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(accountBadgeColor(account.id)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = account.displayName.trim().take(1).ifEmpty { "#" },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            if (account.id in warmAccountIds) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .align(Alignment.BottomEnd)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                        .padding(1.5.dp)
+                                        .clip(CircleShape)
+                                        .background(WarmGreen),
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f, fill = false)) {
@@ -291,7 +313,9 @@ fun BrowserScreen(
                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.browser_clear_cd))
                     }
                 },
-            )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+            }
         },
     ) { padding ->
         Column(
@@ -591,63 +615,138 @@ fun BrowserScreen(
         ModalBottomSheet(
             onDismissRequest = { showAccountSwitcher = false },
             sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         ) {
-            Text(
-                text = stringResource(R.string.browser_switcher_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.browser_switcher_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.browser_switcher_cached_count, warmAccountIds.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(allAccounts, key = { it.id }) { item ->
                     val isCurrent = item.id == account.id
                     val isWarm = item.id in warmAccountIds
+                    val rowShape = RoundedCornerShape(16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(rowShape)
+                            .then(
+                                if (isCurrent) {
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), rowShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clickable {
                                 showAccountSwitcher = false
                                 if (!isCurrent) {
                                     onSwitchAccount(item.id)
                                 }
                             }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(accountBadgeColor(item.id)),
+                            modifier = Modifier.size(38.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = item.displayName.trim().take(1).ifEmpty { "#" },
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(accountBadgeColor(item.id)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = item.displayName.trim().take(1).ifEmpty { "#" },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            if (isWarm) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .align(Alignment.BottomEnd)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                        .padding(2.dp)
+                                        .clip(CircleShape)
+                                        .background(WarmGreen),
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = item.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isWarm && !isCurrent) {
+                        val itemUrl = item.lastUrl?.takeIf { it.isNotBlank() }
+                            ?: item.startUrl?.takeIf { it.isNotBlank() }
+                            ?: startUrl
+                        val itemUrlLabel = compactUrlLabel(itemUrl, fallback = stringResource(R.string.common_url_not_set))
+                        val itemSubtitle = if (!item.group.isNullOrBlank()) {
+                            "${item.group} · $itemUrlLabel"
+                        } else {
+                            itemUrlLabel
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = item.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (isWarm) {
+                                    Text(
+                                        text = stringResource(R.string.common_warm_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AppTheme.extraColors.onCachedContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(AppTheme.extraColors.cachedContainer)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             Text(
-                                text = stringResource(R.string.common_warm_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmGreen,
-                                fontWeight = FontWeight.Medium,
+                                text = itemSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (isCurrent) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(
-                                Icons.Default.Check,
+                                Icons.Default.CheckCircle,
                                 contentDescription = stringResource(R.string.browser_current_account_cd),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -655,7 +754,7 @@ fun BrowserScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(20.dp))
         }
     }
 
