@@ -1,3 +1,122 @@
 <resources>
-    <string name="app_name">多帳號切換</string>
+    <string name="app_name">Multi-Account Switcher</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_add">Add</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_settings">Settings</string>
+    <string name="common_warm_badge">Instant</string>
+    <string name="common_url_not_set">Start URL not set</string>
+
+    <!-- Account List -->
+    <string name="account_default_name">Account %1$d</string>
+    <string name="account_list_subtitle">%1$d accounts · %2$d cached</string>
+    <string name="account_add_cd">Add account</string>
+    <string name="account_banner_missing_url_title">Global start URL not set</string>
+    <string name="account_banner_missing_url_body">Tap here or open Settings to enter the service URL to get started.</string>
+    <string name="account_filter_all">All (%1$d)</string>
+    <string name="account_filter_group">%1$s (%2$d)</string>
+    <string name="account_more_actions_cd">More actions for %1$s</string>
+    <string name="account_menu_edit">Edit account</string>
+    <string name="account_menu_clear">Clear login data</string>
+    <string name="account_menu_delete">Delete account slot</string>
+
+    <!-- Account Dialogs -->
+    <string name="account_dialog_add_title">Add account</string>
+    <string name="account_dialog_edit_title">Edit account</string>
+    <string name="account_dialog_name_label">Account name</string>
+    <string name="account_dialog_name_optional_label">Account name (optional)</string>
+    <string name="account_dialog_name_placeholder">Leave blank for %1$s</string>
+    <string name="account_dialog_group_label">Group (optional)</string>
+    <string name="account_dialog_group_placeholder">e.g. Work, Personal, Backup</string>
+    <string name="account_dialog_url_label">Custom start URL (optional)</string>
+    <string name="account_dialog_url_placeholder">Leave blank to use default URL</string>
+    <string name="account_dialog_delete_title">Delete account slot</string>
+    <string name="account_dialog_delete_body">Delete \"%1$s\"?\n\nIts cookies, storage data, and list entry will be removed without affecting other accounts.</string>
+    <string name="account_dialog_delete_confirm">Delete</string>
+
+    <!-- Clear Account Dialog -->
+    <string name="clear_dialog_title">Clear account data</string>
+    <string name="clear_dialog_body">Clear all cookies, localStorage, cache, and last URL for \"%1$s\"?\n\nThis will sign out the account without affecting other accounts.</string>
+    <string name="clear_dialog_confirm">Clear</string>
+
+    <!-- Browser -->
+    <string name="browser_switch_account_cd">Quick switch account</string>
+    <string name="browser_back_to_list_cd">Back to list</string>
+    <string name="browser_home_cd">Go to start URL</string>
+    <string name="browser_reload_cd">Reload</string>
+    <string name="browser_clear_cd">Clear this account\'s data</string>
+    <string name="browser_missing_url">Start URL not set for this account</string>
+    <string name="browser_go_to_settings">Go to Settings</string>
+    <string name="browser_switcher_title">Quick switch account</string>
+    <string name="browser_current_account_cd">Current account</string>
+    <string name="browser_ssl_title">SSL certificate warning</string>
+    <string name="browser_ssl_body">This site\'s security certificate is invalid or expired:\n%1$s\n\nFor your safety, we recommend canceling.</string>
+    <string name="browser_ssl_proceed">Continue anyway</string>
+    <string name="browser_file_chooser_error">Unable to open file picker</string>
+    <string name="browser_file_chooser_not_found">No available file picker found</string>
+    <string name="browser_download_started">Added to system downloads: %1$s</string>
+    <string name="browser_download_failed">Download failed: %1$s</string>
+    <string name="browser_download_unsupported">This download method is not supported</string>
+    <string name="browser_blocked_link">Blocked link: %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_zh_hant">繁體中文</string>
+    <string name="settings_urls_title">Saved start URLs</string>
+    <string name="settings_url_input_label">Add service URL</string>
+    <string name="settings_url_input_placeholder">e.g. muse.ai or https://example.com</string>
+    <string name="settings_url_input_helper">Save multiple URLs and pick one as default. You can also apply them when editing accounts.</string>
+    <string name="settings_add_url_button">Add saved URL</string>
+    <string name="settings_urls_empty">No saved URLs yet.</string>
+    <string name="settings_url_default_badge">Default</string>
+    <string name="settings_url_set_default">Set as default</string>
+    <string name="settings_url_remove_cd">Remove %1$s</string>
+    <string name="settings_privacy_title">Privacy &amp; isolation</string>
+    <string name="settings_privacy_body">• Each account uses an isolated AndroidX WebKit Profile. Cookies, localStorage, IndexedDB, and cache are strictly separated.\n• System backup is disabled (allowBackup=false), so login states never leave this device.\n• Changing the default URL resets the last visited URL for accounts without a custom URL.\n• File downloads pass the account\'s cookies to DownloadManager; sites requiring POST or extra auth tokens may fail to download.</string>
+
+    <!-- Unsupported -->
+    <string name="unsupported_title">Multi-account isolation is not supported</string>
+    <string name="unsupported_body">This device\'s Android System WebView does not support Multi-Profile. To prevent cookies from mixing across accounts, this app will not fall back to shared mode.</string>
+    <string name="unsupported_action">Please update \"Android System WebView\" from Google Play and reopen this app.</string>
+
+    <!-- ViewModel Messages -->
+    <string name="msg_account_added">Added \"%1$s\"</string>
+    <string name="msg_account_add_failed">Failed to add account</string>
+    <string name="msg_account_deleted">Account slot deleted</string>
+    <string name="msg_account_updated">Account settings updated</string>
+    <string name="msg_default_url_set">Default URL set: %1$s</string>
+    <string name="msg_saved_url_added">Saved URL added: %1$s</string>
+    <string name="msg_saved_url_removed">Saved URL removed</string>
+    <string name="msg_account_cleared_full">Account data completely cleared</string>
+    <string name="msg_account_cleared_partial">Cookies and web storage cleared (some cache will be freed after restart)</string>
+
+    <!-- Validation & Policy Errors -->
+    <string name="error_account_name_blank">Account name cannot be blank</string>
+    <string name="error_url_blank">Start URL cannot be blank</string>
+    <string name="error_url_whitespace">Start URL cannot contain whitespace</string>
+    <string name="error_url_invalid_format">Invalid URL format</string>
+    <string name="error_url_invalid_scheme">Only http or https URLs are supported</string>
+    <string name="error_url_missing_host">URL is missing a valid hostname</string>
+    <string name="error_block_blank">Blank URL</string>
+    <string name="error_block_relative">Relative paths and invalid URLs are not supported</string>
+    <string name="error_block_invalid_scheme">Invalid URL scheme</string>
+    <string name="error_block_unsafe_scheme">Blocked %1$s link for security</string>
+    <string name="error_block_invalid_http">Invalid http/https URL</string>
+
+    <!-- External Links & Downloads -->
+    <string name="external_no_app">No app found to open this link</string>
+    <string name="external_open_failed">Unable to open external link</string>
+    <string name="external_invalid_intent">Invalid intent link</string>
+    <string name="external_no_matching_app">No matching app found to open this link</string>
+    <string name="external_app_failed">Unable to open external app</string>
+    <string name="download_description">Downloading via Multi-Account Switcher</string>
+    <string name="download_error_unsupported_scheme">Only http/https file downloads are supported</string>
 </resources>

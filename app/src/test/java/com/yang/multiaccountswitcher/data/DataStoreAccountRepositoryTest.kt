@@ -42,7 +42,7 @@ class DataStoreAccountRepositoryTest {
 
             val settings = repo.settings.first()
             assertEquals(10, settings.accounts.size)
-            assertEquals((1..10).map { "帳號 $it" }, settings.accounts.map { it.displayName })
+            assertEquals((1..10).map { "Account $it" }, settings.accounts.map { it.displayName })
             assertEquals((1..10).map { "acc_%02d".format(it) }, settings.accounts.map { it.id })
             assertEquals((0..9).toList(), settings.accounts.map { it.sortOrder })
         } finally {
@@ -162,7 +162,7 @@ class DataStoreAccountRepositoryTest {
             // Deleting acc_11 and adding again must not reuse acc_11
             val added2 = repo.addAccount(name = null, rawStartUrl = null).getOrThrow()
             assertEquals("acc_12", added2.id)
-            assertEquals("帳號 12", added2.displayName)
+            assertEquals("Account 12", added2.displayName)
             assertEquals((0..10).toList(), repo.settings.first().accounts.map { it.sortOrder })
         } finally {
             scope.cancel()

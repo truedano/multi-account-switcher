@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 
 object DownloadHelper {
@@ -20,12 +21,14 @@ object DownloadHelper {
         return runCatching {
             val uri = Uri.parse(url)
             val scheme = uri.scheme?.lowercase()
-            require(scheme == "http" || scheme == "https") { "僅支援 http/https 檔案下載" }
+            require(scheme == "http" || scheme == "https") {
+                context.getString(R.string.download_error_unsupported_scheme)
+            }
 
             val filename = UrlPolicy.guessDownloadFilename(url, contentDisposition, mimeType)
             val request = DownloadManager.Request(uri).apply {
                 setTitle(filename)
-                setDescription("多帳號切換下載中")
+                setDescription(context.getString(R.string.download_description))
                 if (!mimeType.isNullOrBlank()) {
                     setMimeType(mimeType)
                 }

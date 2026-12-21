@@ -1,12 +1,17 @@
 package com.yang.multiaccountswitcher.ui.screens
 
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,37 +40,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
+import com.yang.multiaccountswitcher.R
+import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     currentGlobalStartUrl: String?,
     savedStartUrls: List<String> = listOfNotNull(currentGlobalStartUrl),
     onBack: () -> Unit,
-    onSaveGlobalStartUrl: (String) -> String?,
-    onAddSavedStartUrl: (String) -> String? = onSaveGlobalStartUrl,
+    onSaveGlobalStartUrl: (String) -> UiText?,
+    onAddSavedStartUrl: (String) -> UiText? = onSaveGlobalStartUrl,
     onRemoveSavedStartUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var urlInput by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<UiText?>(null) }
+    var currentLanguageTag by remember {
+        mutableStateOf(normalizeAppLanguageTag(AppCompatDelegate.getApplicationLocales().toLanguageTags()))
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("設定") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back),
+                        )
                     }
                 },
             )
@@ -77,10 +93,58 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "add_url_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "language_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "常用服務起始網址",
+                        text = stringResource(R.string.settings_language_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LanguageChip(
+                            label = stringResource(R.string.settings_language_system),
+                            selected = currentLanguageTag.isEmpty(),
+                            onClick = {
+                                currentLanguageTag = ""
+                                AppCompatDelegate.setApplicationLocales(
+                                    LocaleListCompat.getEmptyLocaleList(),
+                                )
+                            },
+                        )
+                        LanguageChip(
+                            label = stringResource(R.string.settings_language_en),
+                            selected = currentLanguageTag == TAG_ENGLISH,
+                            onClick = {
+                                currentLanguageTag = TAG_ENGLISH
+                                AppCompatDelegate.setApplicationLocales(
+                                    LocaleListCompat.forLanguageTags(TAG_ENGLISH),
+                                )
+                            },
+                        )
+                        LanguageChip(
+                            label = stringResource(R.string.settings_language_zh_hant),
+                            selected = currentLanguageTag == TAG_TRADITIONAL_CHINESE,
+                            onClick = {
+                                currentLanguageTag = TAG_TRADITIONAL_CHINESE
+                                AppCompatDelegate.setApplicationLocales(
+                                    LocaleListCompat.forLanguageTags(TAG_TRADITIONAL_CHINESE),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            item(key = "add_url_section") {
+                Column(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_urls_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -90,14 +154,14 @@ fun SettingsScreen(
                             urlInput = it
                             errorText = null
                         },
-                        label = { Text("新增服務網址") },
-                        placeholder = { Text("例如 muse.ai 或 https://example.com") },
+                        label = { Text(stringResource(R.string.settings_url_input_label)) },
+                        placeholder = { Text(stringResource(R.string.settings_url_input_placeholder)) },
                         isError = errorText != null,
                         supportingText = {
                             if (errorText != null) {
-                                Text(errorText.orEmpty())
+                                Text(errorText!!.asString())
                             } else {
-                                Text("可儲存多個常用網址，並指定其中一個當預設；編輯各帳號時也能一鍵套用。")
+                                Text(stringResource(R.string.settings_url_input_helper))
                             }
                         },
                         singleLine = true,
@@ -114,7 +178,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
-                        Text(" 加入常用網址")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_add_url_button))
                     }
                 }
             }
@@ -122,7 +187,7 @@ fun SettingsScreen(
             if (savedStartUrls.isEmpty()) {
                 item(key = "empty_urls") {
                     Text(
-                        text = "尚未加入任何常用網址。",
+                        text = stringResource(R.string.settings_urls_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -165,7 +230,7 @@ fun SettingsScreen(
                             }
                             if (isDefault) {
                                 Text(
-                                    text = "預設",
+                                    text = stringResource(R.string.settings_url_default_badge),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -173,13 +238,13 @@ fun SettingsScreen(
                                 )
                             } else {
                                 TextButton(onClick = { onSaveGlobalStartUrl(url) }) {
-                                    Text("設為預設")
+                                    Text(stringResource(R.string.settings_url_set_default))
                                 }
                             }
                             IconButton(onClick = { onRemoveSavedStartUrl(url) }) {
                                 Icon(
                                     Icons.Default.Delete,
-                                    contentDescription = "移除 $url",
+                                    contentDescription = stringResource(R.string.settings_url_remove_cd, url),
                                 )
                             }
                         }
@@ -193,14 +258,11 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "隱私與隔離說明",
+                        text = stringResource(R.string.settings_privacy_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = "• 每個帳號使用獨立的 AndroidX WebKit Profile，Cookie、localStorage、IndexedDB 與快取互相隔離。\n" +
-                            "• 本 App 已停用系統備份（allowBackup=false），不會將登入狀態傳出裝置。\n" +
-                            "• 變更「預設」網址後，未覆寫專屬網址的帳號會重置最後停留網址。\n" +
-                            "• 檔案下載會帶入該帳號目前的 Cookie 交給系統 DownloadManager；若目標網站採 POST 或額外驗證 token 下載，可能無法直接下載成功。",
+                        text = stringResource(R.string.settings_privacy_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -209,3 +271,29 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun LanguageChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+    )
+}
+
+private fun normalizeAppLanguageTag(tags: String): String {
+    val first = tags.substringBefore(',').trim()
+    return when {
+        first.isEmpty() -> ""
+        first.startsWith("zh", ignoreCase = true) -> TAG_TRADITIONAL_CHINESE
+        first.startsWith("en", ignoreCase = true) -> TAG_ENGLISH
+        else -> ""
+    }
+}
+
+private const val TAG_ENGLISH = "en"
+private const val TAG_TRADITIONAL_CHINESE = "zh-Hant"

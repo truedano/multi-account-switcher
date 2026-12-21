@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,14 +71,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.domain.UrlAction
+import com.yang.multiaccountswitcher.domain.UrlBlockReason
 import com.yang.multiaccountswitcher.domain.UrlPolicy
+import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
 import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
 import com.yang.multiaccountswitcher.web.DownloadHelper
 import com.yang.multiaccountswitcher.web.ExternalLinkHandler
+import com.yang.multiaccountswitcher.web.ExternalOpenFailure
 import com.yang.multiaccountswitcher.web.ExternalOpenResult
 import com.yang.multiaccountswitcher.web.ProfileManager
 import com.yang.multiaccountswitcher.web.WebViewFactory
@@ -97,7 +102,7 @@ fun BrowserScreen(
     onOpenSettings: () -> Unit,
     onUpdateLastUrl: (String) -> Unit,
     onClearAccountData: (activeWebView: WebView?, onCompleted: () -> Unit) -> Unit,
-    onMessage: (String) -> Unit,
+    onMessage: (UiText) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -212,12 +217,12 @@ fun BrowserScreen(
                                 )
                                 Icon(
                                     Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "快速切換帳號",
+                                    contentDescription = stringResource(R.string.browser_switch_account_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             Text(
-                                text = compactUrlLabel(currentUrl),
+                                text = compactUrlLabel(currentUrl, fallback = stringResource(R.string.common_url_not_set)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -233,7 +238,7 @@ fun BrowserScreen(
                             onBackToList()
                         },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回列表")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.browser_back_to_list_cd))
                     }
                 },
                 actions = {
@@ -246,13 +251,13 @@ fun BrowserScreen(
                             }
                         },
                     ) {
-                        Icon(Icons.Default.Home, contentDescription = "回起始網址")
+                        Icon(Icons.Default.Home, contentDescription = stringResource(R.string.browser_home_cd))
                     }
                     IconButton(onClick = { webViewRef?.reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "重新整理")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.browser_reload_cd))
                     }
                     IconButton(onClick = { showClearConfirm = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = "清除此帳號資料")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.browser_clear_cd))
                     }
                 },
             )
@@ -279,9 +284,9 @@ fun BrowserScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("尚未設定此帳號的起始網址")
+                        Text(stringResource(R.string.browser_missing_url))
                         Button(onClick = onOpenSettings) {
-                            Text("前往設定")
+                            Text(stringResource(R.string.browser_go_to_settings))
                         }
                     }
                 }
@@ -354,7 +359,7 @@ fun BrowserScreen(
                                     if (chooserIntent == null) {
                                         pendingFileCallback?.onReceiveValue(null)
                                         pendingFileCallback = null
-                                        onMessage("無法開啟檔案選擇器")
+                                        onMessage(UiText.Resource(R.string.browser_file_chooser_error))
                                         return false
                                     }
                                     return try {
@@ -363,7 +368,7 @@ fun BrowserScreen(
                                     } catch (_: Exception) {
                                         pendingFileCallback?.onReceiveValue(null)
                                         pendingFileCallback = null
-                                        onMessage("找不到可用的檔案選擇器")
+                                        onMessage(UiText.Resource(R.string.browser_file_chooser_not_found))
                                         false
                                     }
                                 }
@@ -417,9 +422,10 @@ fun BrowserScreen(
                                     referer = webView.url,
                                 )
                                 result.onSuccess { filename ->
-                                    onMessage("已加入系統下載：$filename")
+                                    onMessage(UiText.Resource(R.string.browser_download_started, filename))
                                 }.onFailure { err ->
-                                    onMessage("下載失敗：${err.message ?: "不支援此下載方式"}")
+                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                 }
                             }
 
@@ -445,7 +451,7 @@ fun BrowserScreen(
             sheetState = sheetState,
         ) {
             Text(
-                text = "快速切換帳號",
+                text = stringResource(R.string.browser_switcher_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -491,7 +497,7 @@ fun BrowserScreen(
                         )
                         if (isWarm && !isCurrent) {
                             Text(
-                                text = "秒切",
+                                text = stringResource(R.string.common_warm_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmGreen,
                                 fontWeight = FontWeight.Medium,
@@ -500,7 +506,7 @@ fun BrowserScreen(
                         if (isCurrent) {
                             Icon(
                                 Icons.Default.Check,
-                                contentDescription = "目前帳號",
+                                contentDescription = stringResource(R.string.browser_current_account_cd),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -533,9 +539,9 @@ fun BrowserScreen(
                 handler.cancel()
                 pendingSslError = null
             },
-            title = { Text("SSL 憑證警告") },
+            title = { Text(stringResource(R.string.browser_ssl_title)) },
             text = {
-                Text("此網站的安全性憑證無效或已過期：\n$failingUrl\n\n基於安全考量建議取消連線。")
+                Text(stringResource(R.string.browser_ssl_body, failingUrl))
             },
             confirmButton = {
                 TextButton(
@@ -544,7 +550,7 @@ fun BrowserScreen(
                         pendingSslError = null
                     },
                 ) {
-                    Text("仍要繼續")
+                    Text(stringResource(R.string.browser_ssl_proceed))
                 }
             },
             dismissButton = {
@@ -554,7 +560,7 @@ fun BrowserScreen(
                         pendingSslError = null
                     },
                 ) {
-                    Text("取消")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -569,18 +575,18 @@ fun ClearAccountDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("清除帳號資料") },
+        title = { Text(stringResource(R.string.clear_dialog_title)) },
         text = {
-            Text("確定要清除「$accountName」的所有 Cookie、localStorage、快取與最後網址嗎？\n\n此操作會登出該帳號，且不影響其他帳號。")
+            Text(stringResource(R.string.clear_dialog_body, accountName))
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("確定清除", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.clear_dialog_confirm), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )
@@ -590,14 +596,14 @@ private fun handleUrlAction(
     context: android.content.Context,
     url: String,
     targetWebView: WebView?,
-    onMessage: (String) -> Unit,
+    onMessage: (UiText) -> Unit,
 ): Boolean {
     return when (val action = UrlPolicy.classify(url)) {
         is UrlAction.OpenInApp -> false
         is UrlAction.OpenExternal -> {
             val result = ExternalLinkHandler.openExternal(context, action.url)
             if (result is ExternalOpenResult.Failed) {
-                onMessage(result.message)
+                onMessage(result.failure.toUiText())
             }
             true
         }
@@ -605,13 +611,30 @@ private fun handleUrlAction(
             when (val result = ExternalLinkHandler.openIntentUri(context, action.rawUri)) {
                 ExternalOpenResult.OpenedExternal -> Unit
                 is ExternalOpenResult.FallbackInApp -> targetWebView?.loadUrl(result.url)
-                is ExternalOpenResult.Failed -> onMessage(result.message)
+                is ExternalOpenResult.Failed -> onMessage(result.failure.toUiText())
             }
             true
         }
         is UrlAction.Block -> {
-            onMessage("已阻擋連結：${action.reason}")
+            val reasonText = action.reason.toLocalizedString(context)
+            onMessage(UiText.Resource(R.string.browser_blocked_link, reasonText))
             true
         }
     }
+}
+
+private fun ExternalOpenFailure.toUiText(): UiText = when (this) {
+    ExternalOpenFailure.NoAppFound -> UiText.Resource(R.string.external_no_app)
+    ExternalOpenFailure.OpenFailed -> UiText.Resource(R.string.external_open_failed)
+    ExternalOpenFailure.InvalidIntent -> UiText.Resource(R.string.external_invalid_intent)
+    ExternalOpenFailure.NoMatchingApp -> UiText.Resource(R.string.external_no_matching_app)
+    ExternalOpenFailure.AppFailed -> UiText.Resource(R.string.external_app_failed)
+}
+
+private fun UrlBlockReason.toLocalizedString(context: android.content.Context): String = when (this) {
+    UrlBlockReason.Blank -> context.getString(R.string.error_block_blank)
+    UrlBlockReason.RelativeOrInvalid -> context.getString(R.string.error_block_relative)
+    UrlBlockReason.InvalidScheme -> context.getString(R.string.error_block_invalid_scheme)
+    is UrlBlockReason.UnsafeScheme -> context.getString(R.string.error_block_unsafe_scheme, scheme)
+    UrlBlockReason.InvalidHttp -> context.getString(R.string.error_block_invalid_http)
 }

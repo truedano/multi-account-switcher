@@ -67,9 +67,9 @@ fun accountBadgeColor(accountId: String): Color {
     return AccountPalette[index % AccountPalette.size]
 }
 
-fun compactUrlLabel(url: String?): String {
+fun compactUrlLabel(url: String?, fallback: String = ""): String {
     val raw = url?.trim().orEmpty()
-    if (raw.isEmpty()) return "尚未設定起始網址"
+    if (raw.isEmpty()) return fallback
     return runCatching {
         val uri = URI(raw)
         val host = uri.host?.removePrefix("www.") ?: return@runCatching raw

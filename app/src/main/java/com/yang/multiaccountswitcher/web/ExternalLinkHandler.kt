@@ -6,10 +6,18 @@ import android.content.Intent
 import android.net.Uri
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 
+enum class ExternalOpenFailure {
+    NoAppFound,
+    OpenFailed,
+    InvalidIntent,
+    NoMatchingApp,
+    AppFailed,
+}
+
 sealed interface ExternalOpenResult {
     data object OpenedExternal : ExternalOpenResult
     data class FallbackInApp(val url: String) : ExternalOpenResult
-    data class Failed(val message: String) : ExternalOpenResult
+    data class Failed(val failure: ExternalOpenFailure) : ExternalOpenResult
 }
 
 object ExternalLinkHandler {
@@ -21,9 +29,9 @@ object ExternalLinkHandler {
             context.startActivity(intent)
             ExternalOpenResult.OpenedExternal
         } catch (_: ActivityNotFoundException) {
-            ExternalOpenResult.Failed("找不到可開啟此連結的 App")
+            ExternalOpenResult.Failed(ExternalOpenFailure.NoAppFound)
         } catch (_: Exception) {
-            ExternalOpenResult.Failed("無法開啟外部連結")
+            ExternalOpenResult.Failed(ExternalOpenFailure.OpenFailed)
         }
     }
 
@@ -40,7 +48,7 @@ object ExternalLinkHandler {
             return if (fallback != null) {
                 ExternalOpenResult.FallbackInApp(fallback)
             } else {
-                ExternalOpenResult.Failed("無效的 intent 連結")
+                ExternalOpenResult.Failed(ExternalOpenFailure.InvalidIntent)
             }
         }
 
@@ -52,10 +60,10 @@ object ExternalLinkHandler {
             if (fallback != null) {
                 ExternalOpenResult.FallbackInApp(fallback)
             } else {
-                ExternalOpenResult.Failed("找不到對應的 App 可開啟此連結")
+                ExternalOpenResult.Failed(ExternalOpenFailure.NoMatchingApp)
             }
         } catch (_: Exception) {
-            ExternalOpenResult.Failed("無法開啟外部 App")
+            ExternalOpenResult.Failed(ExternalOpenFailure.AppFailed)
         }
     }
 }

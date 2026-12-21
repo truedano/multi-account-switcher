@@ -9,8 +9,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.yang.multiaccountswitcher.R
 
 @Composable
 fun UnsupportedScreen(modifier: Modifier = Modifier) {
@@ -22,18 +24,18 @@ fun UnsupportedScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(
-            text = "裝置尚未支援多帳號隔離",
+            text = stringResource(R.string.unsupported_title),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "此裝置的 Android System WebView 不支援 Multi-Profile 功能。為避免帳號 Cookie 互相混淆，本 App 不會降級為共用模式。",
+            text = stringResource(R.string.unsupported_body),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "請前往 Google Play 商店更新「Android System WebView」後，重新開啟本 App。",
+            text = stringResource(R.string.unsupported_action),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -2,8 +2,8 @@ package com.yang.multiaccountswitcher
 
 import android.content.Context
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -35,12 +36,12 @@ import com.yang.multiaccountswitcher.ui.theme.MultiAccountTheme
 import com.yang.multiaccountswitcher.web.ProfileManager
 
 object AppInfo {
-    const val DISPLAY_NAME: String = "多帳號切換"
+    const val DISPLAY_NAME: String = "Multi-Account Switcher"
 }
 
 private val Context.appDataStore by preferencesDataStore(name = "multi_account_prefs")
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private var appViewModelRef: AppViewModel? = null
 
     override fun onTrimMemory(level: Int) {
@@ -68,7 +69,10 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
                 val savedStateHandle: SavedStateHandle = extras.createSavedStateHandle()
                 return AppViewModel(
-                    repository = DataStoreAccountRepository(appContext.appDataStore),
+                    repository = DataStoreAccountRepository(
+                        dataStore = appContext.appDataStore,
+                        defaultNameProvider = { index -> getString(R.string.account_default_name, index) },
+                    ),
                     profileManager = ProfileManager(),
                     savedStateHandle = savedStateHandle,
                 ) as T
@@ -80,10 +84,11 @@ class MainActivity : ComponentActivity() {
             appViewModelRef = vm
             val state by vm.uiState.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
+            val context = LocalContext.current
 
             LaunchedEffect(state.message) {
                 val msg = state.message ?: return@LaunchedEffect
-                snackbarHostState.showSnackbar(msg)
+                snackbarHostState.showSnackbar(msg.asString(context))
                 vm.dismissMessage()
             }
 

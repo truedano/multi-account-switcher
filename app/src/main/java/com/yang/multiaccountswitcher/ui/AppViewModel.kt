@@ -4,9 +4,12 @@ import android.webkit.WebView
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AccountRepository
 import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.domain.InvalidStartUrlException
+import com.yang.multiaccountswitcher.domain.StartUrlError
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 import com.yang.multiaccountswitcher.web.ProfileManager
 import com.yang.multiaccountswitcher.web.WebViewPool
@@ -23,7 +26,7 @@ data class AppUiState(
     val activeAccountId: String? = null,
     val warmAccountIds: Set<String> = emptySet(),
     val showSettings: Boolean = false,
-    val message: String? = null,
+    val message: UiText? = null,
 ) {
     val activeAccount: Account?
         get() = activeAccountId?.let { id -> settings.accounts.firstOrNull { it.id == id } }
@@ -88,20 +91,23 @@ class AppViewModel(
         }
     }
 
-    fun addAccount(name: String?, startUrlOverride: String?, group: String? = null): String? {
+    fun addAccount(name: String?, startUrlOverride: String?, group: String? = null): UiText? {
         val trimmedUrl = startUrlOverride?.trim().orEmpty()
         if (trimmedUrl.isNotEmpty()) {
             val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
             if (normalized.isFailure) {
-                return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+                return normalized.exceptionOrNull().toStartUrlUiText()
             }
         }
         viewModelScope.launch {
             val result = repository.addAccount(name, trimmedUrl.ifEmpty { null }, group)
             result.onSuccess { created ->
-                showMessage("已新增「${created.displayName}」")
+                showMessage(UiText.Resource(R.string.msg_account_added, created.displayName))
             }.onFailure { err ->
-                showMessage(err.message ?: "新增帳號失敗")
+                showMessage(
+                    err.message?.let { UiText.Dynamic(it) }
+                        ?: UiText.Resource(R.string.msg_account_add_failed),
+                )
             }
         }
         return null
@@ -119,7 +125,7 @@ class AppViewModel(
                 state.copy(
                     activeAccountId = if (state.activeAccountId == accountId) null else state.activeAccountId,
                     warmAccountIds = webViewPool.cachedIds(),
-                    message = "已刪除帳號槽位",
+                    message = UiText.Resource(R.string.msg_account_deleted),
                 )
             }
         }
@@ -138,9 +144,9 @@ class AppViewModel(
         newName: String,
         startUrlOverride: String?,
         group: String? = null,
-    ): String? {
+    ): UiText? {
         val trimmedName = newName.trim()
-        if (trimmedName.isEmpty()) return "帳號名稱不可為空白"
+        if (trimmedName.isEmpty()) return UiText.Resource(R.string.error_account_name_blank)
 
         val trimmedUrl = startUrlOverride?.trim().orEmpty()
         val existingAccount = _uiState.value.settings.accounts.firstOrNull { it.id == accountId }
@@ -148,7 +154,7 @@ class AppViewModel(
         val normalizedNewOverride = if (trimmedUrl.isNotEmpty()) {
             val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
             if (normalized.isFailure) {
-                return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+                return normalized.exceptionOrNull().toStartUrlUiText()
             }
             normalized.getOrNull().orEmpty()
         } else {
@@ -166,7 +172,7 @@ class AppViewModel(
             if (normalizedGroup != existingGroup) {
                 repository.updateAccountGroup(accountId, normalizedGroup)
             }
-            showMessage("已更新帳號設定")
+            showMessage(UiText.Resource(R.string.msg_account_updated))
         }
         return null
     }
@@ -183,26 +189,26 @@ class AppViewModel(
         viewModelScope.launch { repository.reorderAccounts(orderedIds) }
     }
 
-    fun updateGlobalStartUrl(rawUrl: String): String? {
+    fun updateGlobalStartUrl(rawUrl: String): UiText? {
         val normalized = UrlPolicy.normalizeStartUrl(rawUrl)
         if (normalized.isFailure) {
-            return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+            return normalized.exceptionOrNull().toStartUrlUiText()
         }
         viewModelScope.launch {
             repository.updateGlobalStartUrl(rawUrl)
-            showMessage("已設為預設網址：${normalized.getOrNull()}")
+            showMessage(UiText.Resource(R.string.msg_default_url_set, normalized.getOrNull().orEmpty()))
         }
         return null
     }
 
-    fun addSavedStartUrl(rawUrl: String): String? {
+    fun addSavedStartUrl(rawUrl: String): UiText? {
         val normalized = UrlPolicy.normalizeStartUrl(rawUrl)
         if (normalized.isFailure) {
-            return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+            return normalized.exceptionOrNull().toStartUrlUiText()
         }
         viewModelScope.launch {
             repository.addSavedStartUrl(rawUrl)
-            showMessage("已加入常用網址：${normalized.getOrNull()}")
+            showMessage(UiText.Resource(R.string.msg_saved_url_added, normalized.getOrNull().orEmpty()))
         }
         return null
     }
@@ -210,7 +216,7 @@ class AppViewModel(
     fun removeSavedStartUrl(url: String) {
         viewModelScope.launch {
             repository.removeSavedStartUrl(url)
-            showMessage("已移除常用網址")
+            showMessage(UiText.Resource(R.string.msg_saved_url_removed))
         }
     }
 
@@ -235,9 +241,9 @@ class AppViewModel(
             val result = profileManager.clearAccountData(accountId, pooled ?: activeWebView)
             repository.clearAccountLastUrl(accountId)
             val note = if (result.profileDeleted) {
-                "已完全清除該帳號資料"
+                UiText.Resource(R.string.msg_account_cleared_full)
             } else {
-                "已清除 Cookie 與網頁儲存（部分快取將於重啟後釋放）"
+                UiText.Resource(R.string.msg_account_cleared_partial)
             }
             showMessage(note)
             onCompleted()
@@ -254,12 +260,25 @@ class AppViewModel(
         super.onCleared()
     }
 
-    fun showMessage(msg: String) {
+    fun showMessage(msg: UiText) {
         _uiState.update { it.copy(message = msg) }
+    }
+
+    fun showMessage(msg: String) {
+        showMessage(UiText.Dynamic(msg))
     }
 
     fun dismissMessage() {
         _uiState.update { it.copy(message = null) }
+    }
+
+    private fun Throwable?.toStartUrlUiText(): UiText = when ((this as? InvalidStartUrlException)?.error) {
+        StartUrlError.Blank -> UiText.Resource(R.string.error_url_blank)
+        StartUrlError.ContainsWhitespace -> UiText.Resource(R.string.error_url_whitespace)
+        StartUrlError.InvalidFormat -> UiText.Resource(R.string.error_url_invalid_format)
+        StartUrlError.UnsupportedScheme -> UiText.Resource(R.string.error_url_invalid_scheme)
+        StartUrlError.MissingHost -> UiText.Resource(R.string.error_url_missing_host)
+        null -> UiText.Resource(R.string.error_url_invalid_format)
     }
 
     companion object {

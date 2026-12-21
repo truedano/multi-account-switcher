@@ -1,0 +1,122 @@
+<resources>
+    <string name="app_name">多帳號切換</string>
+
+    <!-- Common -->
+    <string name="common_back">返回</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_save">儲存</string>
+    <string name="common_add">新增</string>
+    <string name="common_edit">編輯</string>
+    <string name="common_delete">刪除</string>
+    <string name="common_settings">設定</string>
+    <string name="common_warm_badge">秒切</string>
+    <string name="common_url_not_set">尚未設定起始網址</string>
+
+    <!-- Account List -->
+    <string name="account_default_name">帳號 %1$d</string>
+    <string name="account_list_subtitle">共 %1$d 個帳號 · 已快取 %2$d 個</string>
+    <string name="account_add_cd">新增帳號</string>
+    <string name="account_banner_missing_url_title">尚未設定全域起始網址</string>
+    <string name="account_banner_missing_url_body">點此或右上角「設定」輸入要登入的服務網址，即可開始使用。</string>
+    <string name="account_filter_all">全部 (%1$d)</string>
+    <string name="account_filter_group">%1$s (%2$d)</string>
+    <string name="account_more_actions_cd">更多操作 %1$s</string>
+    <string name="account_menu_edit">編輯帳號</string>
+    <string name="account_menu_clear">清除登入資料</string>
+    <string name="account_menu_delete">刪除帳號槽位</string>
+
+    <!-- Account Dialogs -->
+    <string name="account_dialog_add_title">新增帳號</string>
+    <string name="account_dialog_edit_title">編輯帳號</string>
+    <string name="account_dialog_name_label">帳號名稱</string>
+    <string name="account_dialog_name_optional_label">帳號名稱（選填）</string>
+    <string name="account_dialog_name_placeholder">留空預設為 %1$s</string>
+    <string name="account_dialog_group_label">分群（選填）</string>
+    <string name="account_dialog_group_placeholder">例如 工作、生活、備用</string>
+    <string name="account_dialog_url_label">專屬起始網址（選填）</string>
+    <string name="account_dialog_url_placeholder">留空則使用預設網址</string>
+    <string name="account_dialog_delete_title">刪除帳號槽位</string>
+    <string name="account_dialog_delete_body">確定要刪除「%1$s」這個槽位嗎？\n\n該帳號的 Cookie、儲存資料與清單項目都會一併移除，不影響其他帳號。</string>
+    <string name="account_dialog_delete_confirm">確定刪除</string>
+
+    <!-- Clear Account Dialog -->
+    <string name="clear_dialog_title">清除帳號資料</string>
+    <string name="clear_dialog_body">確定要清除「%1$s」的所有 Cookie、localStorage、快取與最後網址嗎？\n\n此操作會登出該帳號，且不影響其他帳號。</string>
+    <string name="clear_dialog_confirm">確定清除</string>
+
+    <!-- Browser -->
+    <string name="browser_switch_account_cd">快速切換帳號</string>
+    <string name="browser_back_to_list_cd">返回列表</string>
+    <string name="browser_home_cd">回起始網址</string>
+    <string name="browser_reload_cd">重新整理</string>
+    <string name="browser_clear_cd">清除此帳號資料</string>
+    <string name="browser_missing_url">尚未設定此帳號的起始網址</string>
+    <string name="browser_go_to_settings">前往設定</string>
+    <string name="browser_switcher_title">快速切換帳號</string>
+    <string name="browser_current_account_cd">目前帳號</string>
+    <string name="browser_ssl_title">SSL 憑證警告</string>
+    <string name="browser_ssl_body">此網站的安全性憑證無效或已過期：\n%1$s\n\n基於安全考量建議取消連線。</string>
+    <string name="browser_ssl_proceed">仍要繼續</string>
+    <string name="browser_file_chooser_error">無法開啟檔案選擇器</string>
+    <string name="browser_file_chooser_not_found">找不到可用的檔案選擇器</string>
+    <string name="browser_download_started">已加入系統下載：%1$s</string>
+    <string name="browser_download_failed">下載失敗：%1$s</string>
+    <string name="browser_download_unsupported">不支援此下載方式</string>
+    <string name="browser_blocked_link">已阻擋連結：%1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">設定</string>
+    <string name="settings_language_title">語言</string>
+    <string name="settings_language_system">跟隨系統</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_zh_hant">繁體中文</string>
+    <string name="settings_urls_title">常用服務起始網址</string>
+    <string name="settings_url_input_label">新增服務網址</string>
+    <string name="settings_url_input_placeholder">例如 muse.ai 或 https://example.com</string>
+    <string name="settings_url_input_helper">可儲存多個常用網址，並指定其中一個當預設；編輯各帳號時也能一鍵套用。</string>
+    <string name="settings_add_url_button">加入常用網址</string>
+    <string name="settings_urls_empty">尚未加入任何常用網址。</string>
+    <string name="settings_url_default_badge">預設</string>
+    <string name="settings_url_set_default">設為預設</string>
+    <string name="settings_url_remove_cd">移除 %1$s</string>
+    <string name="settings_privacy_title">隱私與隔離說明</string>
+    <string name="settings_privacy_body">• 每個帳號使用獨立的 AndroidX WebKit Profile，Cookie、localStorage、IndexedDB 與快取互相隔離。\n• 本 App 已停用系統備份（allowBackup=false），不會將登入狀態傳出裝置。\n• 變更「預設」網址後，未覆寫專屬網址的帳號會重置最後停留網址。\n• 檔案下載會帶入該帳號目前的 Cookie 交給系統 DownloadManager；若目標網站採 POST 或額外驗證 token 下載，可能無法直接下載成功。</string>
+
+    <!-- Unsupported -->
+    <string name="unsupported_title">裝置尚未支援多帳號隔離</string>
+    <string name="unsupported_body">此裝置的 Android System WebView 不支援 Multi-Profile 功能。為避免帳號 Cookie 互相混淆，本 App 不會降級為共用模式。</string>
+    <string name="unsupported_action">請前往 Google Play 商店更新「Android System WebView」後，重新開啟本 App。</string>
+
+    <!-- ViewModel Messages -->
+    <string name="msg_account_added">已新增「%1$s」</string>
+    <string name="msg_account_add_failed">新增帳號失敗</string>
+    <string name="msg_account_deleted">已刪除帳號槽位</string>
+    <string name="msg_account_updated">已更新帳號設定</string>
+    <string name="msg_default_url_set">已設為預設網址：%1$s</string>
+    <string name="msg_saved_url_added">已加入常用網址：%1$s</string>
+    <string name="msg_saved_url_removed">已移除常用網址</string>
+    <string name="msg_account_cleared_full">已完全清除該帳號資料</string>
+    <string name="msg_account_cleared_partial">已清除 Cookie 與網頁儲存（部分快取將於重啟後釋放）</string>
+
+    <!-- Validation & Policy Errors -->
+    <string name="error_account_name_blank">帳號名稱不可為空白</string>
+    <string name="error_url_blank">起始網址不可為空白</string>
+    <string name="error_url_whitespace">起始網址不可包含空白字元</string>
+    <string name="error_url_invalid_format">網址格式無效</string>
+    <string name="error_url_invalid_scheme">僅支援 http 或 https 網址</string>
+    <string name="error_url_missing_host">網址缺少有效主機名稱</string>
+    <string name="error_block_blank">空白網址</string>
+    <string name="error_block_relative">不支援相對路徑或無效網址</string>
+    <string name="error_block_invalid_scheme">無效的 URL scheme</string>
+    <string name="error_block_unsafe_scheme">基於安全性阻擋 %1$s 連結</string>
+    <string name="error_block_invalid_http">無效的 http/https 網址</string>
+
+    <!-- External Links & Downloads -->
+    <string name="external_no_app">找不到可開啟此連結的 App</string>
+    <string name="external_open_failed">無法開啟外部連結</string>
+    <string name="external_invalid_intent">無效的 intent 連結</string>
+    <string name="external_no_matching_app">找不到對應的 App 可開啟此連結</string>
+    <string name="external_app_failed">無法開啟外部 App</string>
+    <string name="download_description">多帳號切換下載中</string>
+    <string name="download_error_unsupported_scheme">僅支援 http/https 檔案下載</string>
+</resources>

@@ -6,6 +6,6 @@ import org.junit.Test
 class SmokeTest {
     @Test
     fun appDisplayName_isMultiAccountSwitcher() {
-        assertEquals("多帳號切換", AppInfo.DISPLAY_NAME)
+        assertEquals("Multi-Account Switcher", AppInfo.DISPLAY_NAME)
     }
 }

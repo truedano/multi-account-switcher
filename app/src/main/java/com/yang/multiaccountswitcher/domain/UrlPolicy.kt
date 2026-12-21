@@ -4,11 +4,19 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
+sealed interface UrlBlockReason {
+    data object Blank : UrlBlockReason
+    data object RelativeOrInvalid : UrlBlockReason
+    data object InvalidScheme : UrlBlockReason
+    data class UnsafeScheme(val scheme: String) : UrlBlockReason
+    data object InvalidHttp : UrlBlockReason
+}
+
 sealed interface UrlAction {
     data class OpenInApp(val url: String) : UrlAction
     data class OpenExternal(val url: String) : UrlAction
     data class OpenIntentUri(val rawUri: String) : UrlAction
-    data class Block(val reason: String) : UrlAction
+    data class Block(val reason: UrlBlockReason) : UrlAction
 }
 
 object UrlPolicy {
@@ -23,27 +31,27 @@ object UrlPolicy {
     fun classify(rawUrl: String): UrlAction {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) {
-            return UrlAction.Block("空白網址")
+            return UrlAction.Block(UrlBlockReason.Blank)
         }
 
         val colonIndex = trimmed.indexOf(':')
         if (colonIndex <= 0) {
-            return UrlAction.Block("不支援相對路徑或無效網址")
+            return UrlAction.Block(UrlBlockReason.RelativeOrInvalid)
         }
 
         val scheme = trimmed.substring(0, colonIndex).lowercase()
         if (!scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }) {
-            return UrlAction.Block("無效的 URL scheme")
+            return UrlAction.Block(UrlBlockReason.InvalidScheme)
         }
 
         return when {
-            scheme in blockedSchemes -> UrlAction.Block("基於安全性阻擋 $scheme 連結")
+            scheme in blockedSchemes -> UrlAction.Block(UrlBlockReason.UnsafeScheme(scheme))
             scheme == "intent" -> UrlAction.OpenIntentUri(trimmed)
             scheme in inAppSchemes -> {
                 if (isPersistableLastUrl(trimmed)) {
                     UrlAction.OpenInApp(trimmed)
                 } else {
-                    UrlAction.Block("無效的 http/https 網址")
+                    UrlAction.Block(UrlBlockReason.InvalidHttp)
                 }
             }
             else -> UrlAction.OpenExternal(trimmed)

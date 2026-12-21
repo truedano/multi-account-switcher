@@ -39,6 +39,7 @@ interface AccountRepository {
 
 class DataStoreAccountRepository(
     private val dataStore: DataStore<Preferences>,
+    private val defaultNameProvider: (Int) -> String = { "Account $it" },
 ) : AccountRepository {
 
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -88,7 +89,7 @@ class DataStoreAccountRepository(
                 current.mapNotNull { it.id.removePrefix("acc_").toIntOrNull() }.maxOrNull()?.plus(1)
                     ?: (DEFAULT_ACCOUNT_COUNT + 1),
             )
-            val displayName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "帳號 $nextNumber"
+            val displayName = name?.trim()?.takeIf { it.isNotEmpty() } ?: defaultNameProvider(nextNumber)
             created = Account(
                 id = "acc_%02d".format(nextNumber),
                 displayName = displayName,
@@ -117,13 +118,13 @@ class DataStoreAccountRepository(
             }
         }
         return if (found) Result.success(Unit)
-        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
+        else Result.failure(NoSuchElementException("Account not found: $accountId"))
     }
 
     override suspend fun renameAccount(accountId: String, newName: String): Result<Unit> {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("帳號名稱不可為空白"))
+            return Result.failure(IllegalArgumentException("Account name cannot be blank"))
         }
         var found = false
         dataStore.edit { prefs ->
@@ -141,7 +142,7 @@ class DataStoreAccountRepository(
             }
         }
         return if (found) Result.success(Unit)
-        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
+        else Result.failure(NoSuchElementException("Account not found: $accountId"))
     }
 
     override suspend fun updateAccountGroup(accountId: String, group: String?): Result<Unit> {
@@ -162,7 +163,7 @@ class DataStoreAccountRepository(
             }
         }
         return if (found) Result.success(Unit)
-        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
+        else Result.failure(NoSuchElementException("Account not found: $accountId"))
     }
 
     override suspend fun moveAccountUp(accountId: String) {
@@ -272,7 +273,7 @@ class DataStoreAccountRepository(
             }
         }
         return if (found) Result.success(normalized)
-        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
+        else Result.failure(NoSuchElementException("Account not found: $accountId"))
     }
 
     override suspend fun updateLastUrl(accountId: String, url: String?) {
@@ -293,7 +294,7 @@ class DataStoreAccountRepository(
     private fun defaultAccounts(): List<Account> = (1..DEFAULT_ACCOUNT_COUNT).map { index ->
         Account(
             id = "acc_%02d".format(index),
-            displayName = "帳號 $index",
+            displayName = defaultNameProvider(index),
             startUrl = null,
             lastUrl = null,
             sortOrder = index - 1,

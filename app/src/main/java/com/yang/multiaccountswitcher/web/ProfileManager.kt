@@ -25,7 +25,7 @@ class ProfileManager(
     fun requireSupported() {
         if (!isMultiProfileSupported()) {
             throw UnsupportedOperationException(
-                "此裝置的 Android System WebView 不支援 Multi-Profile 隔離，請至 Google Play 更新 Android System WebView。",
+                "Android System WebView on this device does not support Multi-Profile isolation. Please update Android System WebView from Google Play.",
             )
         }
     }

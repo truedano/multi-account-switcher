@@ -10,6 +10,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AppSettings
 import com.yang.multiaccountswitcher.domain.UrlPolicy
@@ -30,10 +32,13 @@ class AppUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
+
     private fun tenAccounts(): List<Account> = (1..10).map { i ->
         Account(
             id = "acc_%02d".format(i),
-            displayName = "帳號 $i",
+            displayName = context.getString(R.string.account_default_name, i),
             sortOrder = i - 1,
         )
     }
@@ -43,6 +48,8 @@ class AppUiTest {
         var clearedId: String? = null
         var deletedId: String? = null
         var savedName: String? = null
+        val firstName = context.getString(R.string.account_default_name, 1)
+        val moreDesc = context.getString(R.string.account_more_actions_cd, firstName)
 
         composeRule.setContent {
             MaterialTheme {
@@ -54,7 +61,7 @@ class AppUiTest {
                     onOpenAccount = {},
                     onOpenSettings = {},
                     onEditAccount = { _, newName, _, _ ->
-                        if (newName.isBlank()) "帳號名稱不可為空白"
+                        if (newName.isBlank()) UiText.Resource(R.string.error_account_name_blank)
                         else {
                             savedName = newName
                             null
@@ -67,29 +74,29 @@ class AppUiTest {
         }
 
         composeRule.onNodeWithTag("account_card_acc_01").assertIsDisplayed()
-        composeRule.onNodeWithText("帳號 1").assertIsDisplayed()
+        composeRule.onNodeWithText(firstName).assertIsDisplayed()
 
         // More menu -> Edit -> validate blank -> save
-        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
-        composeRule.onNodeWithText("編輯帳號").performClick()
-        composeRule.onNodeWithText("帳號名稱").performTextClearance()
-        composeRule.onNodeWithText("儲存").performClick()
-        composeRule.onNodeWithText("帳號名稱不可為空白").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(moreDesc).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.account_menu_edit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.account_dialog_name_label)).performTextClearance()
+        composeRule.onNodeWithText(context.getString(R.string.common_save)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.error_account_name_blank)).assertIsDisplayed()
 
-        composeRule.onNodeWithText("帳號名稱").performTextInput("主帳號")
-        composeRule.onNodeWithText("儲存").performClick()
-        assertEquals("主帳號", savedName)
+        composeRule.onNodeWithText(context.getString(R.string.account_dialog_name_label)).performTextInput("Primary")
+        composeRule.onNodeWithText(context.getString(R.string.common_save)).performClick()
+        assertEquals("Primary", savedName)
 
         // More menu -> Clear login data
-        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
-        composeRule.onNodeWithText("清除登入資料").performClick()
-        composeRule.onNodeWithText("確定清除").performClick()
+        composeRule.onNodeWithContentDescription(moreDesc).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.account_menu_clear)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.clear_dialog_confirm)).performClick()
         assertEquals("acc_01", clearedId)
 
         // More menu -> Delete account slot
-        composeRule.onNodeWithContentDescription("更多操作 帳號 1").performClick()
-        composeRule.onNodeWithText("刪除帳號槽位").performClick()
-        composeRule.onNodeWithText("確定刪除").performClick()
+        composeRule.onNodeWithContentDescription(moreDesc).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.account_menu_delete)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.account_dialog_delete_confirm)).performClick()
         assertEquals("acc_01", deletedId)
     }
 
@@ -105,7 +112,7 @@ class AppUiTest {
                     onSaveGlobalStartUrl = { raw ->
                         val result = UrlPolicy.normalizeStartUrl(raw)
                         if (result.isFailure) {
-                            result.exceptionOrNull()?.message
+                            UiText.Resource(R.string.error_url_invalid_scheme)
                         } else {
                             savedUrl = result.getOrNull()
                             null
@@ -115,13 +122,15 @@ class AppUiTest {
             }
         }
 
-        composeRule.onNodeWithText("新增服務網址").performTextInput("javascript:alert(1)")
-        composeRule.onNodeWithText(" 加入常用網址").performClick()
-        composeRule.onNodeWithText("僅支援 http 或 https 網址").assertIsDisplayed()
+        val inputLabel = context.getString(R.string.settings_url_input_label)
+        val addButton = context.getString(R.string.settings_add_url_button)
+        composeRule.onNodeWithText(inputLabel).performTextInput("javascript:alert(1)")
+        composeRule.onNodeWithText(addButton).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.error_url_invalid_scheme)).assertIsDisplayed()
 
-        composeRule.onNodeWithText("新增服務網址").performTextClearance()
-        composeRule.onNodeWithText("新增服務網址").performTextInput("example.com")
-        composeRule.onNodeWithText(" 加入常用網址").performClick()
+        composeRule.onNodeWithText(inputLabel).performTextClearance()
+        composeRule.onNodeWithText(inputLabel).performTextInput("example.com")
+        composeRule.onNodeWithText(addButton).performClick()
         assertEquals("https://example.com", savedUrl)
     }
 
@@ -133,18 +142,18 @@ class AppUiTest {
         composeRule.setContent {
             MaterialTheme {
                 ClearAccountDialog(
-                    accountName = "帳號 1",
+                    accountName = context.getString(R.string.account_default_name, 1),
                     onDismiss = { dismissed = true },
                     onConfirm = { confirmed = true },
                 )
             }
         }
 
-        composeRule.onNodeWithText("取消").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_cancel)).performClick()
         assertTrue(dismissed)
         assertFalse(confirmed)
 
-        composeRule.onNodeWithText("確定清除").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.clear_dialog_confirm)).performClick()
         assertTrue(confirmed)
     }
 
@@ -156,6 +165,6 @@ class AppUiTest {
             }
         }
 
-        composeRule.onNodeWithText("裝置尚未支援多帳號隔離").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.unsupported_title)).assertIsDisplayed()
     }
 }

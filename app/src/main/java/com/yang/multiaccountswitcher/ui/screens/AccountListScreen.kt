@@ -66,12 +66,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
 import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
@@ -84,8 +87,8 @@ fun AccountListScreen(
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onReorderAccounts: (List<String>) -> Unit = {},
-    onEditAccount: (accountId: String, newName: String, startUrlOverride: String?, group: String?) -> String?,
-    onAddAccount: (name: String?, startUrlOverride: String?, group: String?) -> String? = { _, _, _ -> null },
+    onEditAccount: (accountId: String, newName: String, startUrlOverride: String?, group: String?) -> UiText?,
+    onAddAccount: (name: String?, startUrlOverride: String?, group: String?) -> UiText? = { _, _, _ -> null },
     onClearAccountData: (accountId: String) -> Unit = {},
     onDeleteAccount: (accountId: String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -172,12 +175,16 @@ fun AccountListScreen(
                 title = {
                     Column {
                         Text(
-                            text = "多帳號切換",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "共 ${settings.accounts.size} 個帳號 · 已快取 ${warmAccountIds.size} 個",
+                            text = stringResource(
+                                R.string.account_list_subtitle,
+                                settings.accounts.size,
+                                warmAccountIds.size,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -191,7 +198,7 @@ fun AccountListScreen(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("settings_button"),
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = "設定")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.common_settings))
                     }
                 },
             )
@@ -202,7 +209,7 @@ fun AccountListScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Icon(Icons.Default.Add, contentDescription = "新增帳號")
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.account_add_cd))
             }
         },
     ) { padding ->
@@ -228,13 +235,13 @@ fun AccountListScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "尚未設定全域起始網址",
+                                text = stringResource(R.string.account_banner_missing_url_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Text(
-                                text = "點此或右上角「設定」輸入要登入的服務網址，即可開始使用。",
+                                text = stringResource(R.string.account_banner_missing_url_body),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -254,14 +261,14 @@ fun AccountListScreen(
                         FilterChip(
                             selected = effectiveSelectedGroup == null,
                             onClick = { selectedGroup = null },
-                            label = { Text("全部 (${settings.accounts.size})") },
+                            label = { Text(stringResource(R.string.account_filter_all, settings.accounts.size)) },
                         )
                         availableGroups.forEach { groupName ->
                             val count = settings.accounts.count { it.group?.trim() == groupName }
                             FilterChip(
                                 selected = effectiveSelectedGroup == groupName,
                                 onClick = { selectedGroup = groupName },
-                                label = { Text("$groupName ($count)") },
+                                label = { Text(stringResource(R.string.account_filter_group, groupName, count)) },
                             )
                         }
                     }
@@ -283,7 +290,10 @@ fun AccountListScreen(
 
                 val effectiveUrl = account.startUrl?.takeIf { it.isNotBlank() }
                     ?: settings.globalStartUrl
-                val urlPart = compactUrlLabel(account.lastUrl?.takeIf { it.isNotBlank() } ?: effectiveUrl)
+                val urlPart = compactUrlLabel(
+                    account.lastUrl?.takeIf { it.isNotBlank() } ?: effectiveUrl,
+                    fallback = stringResource(R.string.common_url_not_set),
+                )
                 val subtitle = if (!account.group.isNullOrBlank() && effectiveSelectedGroup == null) {
                     "${account.group} · $urlPart"
                 } else {
@@ -360,7 +370,7 @@ fun AccountListScreen(
                                                 tint = Color.White,
                                             )
                                             Text(
-                                                text = "編輯",
+                                                text = stringResource(R.string.common_edit),
                                                 color = Color.White,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Medium,
@@ -373,7 +383,7 @@ fun AccountListScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Text(
-                                                text = "刪除",
+                                                text = stringResource(R.string.common_delete),
                                                 color = Color.White,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Medium,
@@ -493,7 +503,7 @@ fun AccountListScreen(
                                         )
                                         if (isWarm) {
                                             Text(
-                                                text = "秒切",
+                                                text = stringResource(R.string.common_warm_badge),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = WarmGreen,
                                                 fontWeight = FontWeight.Medium,
@@ -515,7 +525,7 @@ fun AccountListScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.MoreVert,
-                                            contentDescription = "更多操作 ${account.displayName}",
+                                            contentDescription = stringResource(R.string.account_more_actions_cd, account.displayName),
                                         )
                                     }
                                     DropdownMenu(
@@ -523,14 +533,14 @@ fun AccountListScreen(
                                         onDismissRequest = { menuExpanded = false },
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("編輯帳號") },
+                                            text = { Text(stringResource(R.string.account_menu_edit)) },
                                             onClick = {
                                                 menuExpanded = false
                                                 editingAccount = account
                                             },
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("清除登入資料") },
+                                            text = { Text(stringResource(R.string.account_menu_clear)) },
                                             onClick = {
                                                 menuExpanded = false
                                                 clearingAccount = account
@@ -539,7 +549,7 @@ fun AccountListScreen(
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    "刪除帳號槽位",
+                                                    stringResource(R.string.account_menu_delete),
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
                                             },
@@ -560,7 +570,7 @@ fun AccountListScreen(
 
     if (showAddDialog) {
         AccountAddDialog(
-            nextLabel = "帳號 ${settings.accounts.size + 1}",
+            nextLabel = stringResource(R.string.account_default_name, settings.accounts.size + 1),
             savedStartUrls = settings.savedStartUrls,
             existingGroups = availableGroups,
             onDismiss = { showAddDialog = false },
@@ -602,9 +612,9 @@ fun AccountListScreen(
     deletingAccount?.let { account ->
         AlertDialog(
             onDismissRequest = { deletingAccount = null },
-            title = { Text("刪除帳號槽位") },
+            title = { Text(stringResource(R.string.account_dialog_delete_title)) },
             text = {
-                Text("確定要刪除「${account.displayName}」這個槽位嗎？\n\n該帳號的 Cookie、儲存資料與清單項目都會一併移除，不影響其他帳號。")
+                Text(stringResource(R.string.account_dialog_delete_body, account.displayName))
             },
             confirmButton = {
                 TextButton(
@@ -613,12 +623,12 @@ fun AccountListScreen(
                         onDeleteAccount(account.id)
                     },
                 ) {
-                    Text("確定刪除", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.account_dialog_delete_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingAccount = null }) {
-                    Text("取消")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -632,16 +642,16 @@ private fun AccountAddDialog(
     savedStartUrls: List<String>,
     existingGroups: List<String>,
     onDismiss: () -> Unit,
-    onAdd: (name: String?, urlOverride: String?, group: String?) -> String?,
+    onAdd: (name: String?, urlOverride: String?, group: String?) -> UiText?,
 ) {
     var nameText by remember { mutableStateOf("") }
     var urlText by remember { mutableStateOf("") }
     var groupText by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<UiText?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新增帳號") },
+        title = { Text(stringResource(R.string.account_dialog_add_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -650,8 +660,8 @@ private fun AccountAddDialog(
                         nameText = it
                         errorText = null
                     },
-                    label = { Text("帳號名稱（選填）") },
-                    placeholder = { Text("留空預設為 $nextLabel") },
+                    label = { Text(stringResource(R.string.account_dialog_name_optional_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_name_placeholder, nextLabel)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -661,8 +671,8 @@ private fun AccountAddDialog(
                         groupText = it
                         errorText = null
                     },
-                    label = { Text("分群（選填）") },
-                    placeholder = { Text("例如 工作、生活、備用") },
+                    label = { Text(stringResource(R.string.account_dialog_group_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_group_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -686,8 +696,8 @@ private fun AccountAddDialog(
                         urlText = it
                         errorText = null
                     },
-                    label = { Text("專屬起始網址（選填）") },
-                    placeholder = { Text("留空則使用預設網址") },
+                    label = { Text(stringResource(R.string.account_dialog_url_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_url_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -710,7 +720,7 @@ private fun AccountAddDialog(
                 }
                 if (errorText != null) {
                     Text(
-                        text = errorText.orEmpty(),
+                        text = errorText!!.asString(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -727,12 +737,12 @@ private fun AccountAddDialog(
                     )
                 },
             ) {
-                Text("新增")
+                Text(stringResource(R.string.common_add))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )
@@ -745,16 +755,16 @@ private fun AccountEditDialog(
     savedStartUrls: List<String>,
     existingGroups: List<String>,
     onDismiss: () -> Unit,
-    onSave: (name: String, urlOverride: String?, group: String?) -> String?,
+    onSave: (name: String, urlOverride: String?, group: String?) -> UiText?,
 ) {
     var nameText by remember(account.id) { mutableStateOf(account.displayName) }
     var urlText by remember(account.id) { mutableStateOf(account.startUrl.orEmpty()) }
     var groupText by remember(account.id) { mutableStateOf(account.group.orEmpty()) }
-    var errorText by remember(account.id) { mutableStateOf<String?>(null) }
+    var errorText by remember(account.id) { mutableStateOf<UiText?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("編輯帳號") },
+        title = { Text(stringResource(R.string.account_dialog_edit_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -763,7 +773,7 @@ private fun AccountEditDialog(
                         nameText = it
                         errorText = null
                     },
-                    label = { Text("帳號名稱") },
+                    label = { Text(stringResource(R.string.account_dialog_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -773,8 +783,8 @@ private fun AccountEditDialog(
                         groupText = it
                         errorText = null
                     },
-                    label = { Text("分群（選填）") },
-                    placeholder = { Text("例如 工作、生活、備用") },
+                    label = { Text(stringResource(R.string.account_dialog_group_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_group_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -798,8 +808,8 @@ private fun AccountEditDialog(
                         urlText = it
                         errorText = null
                     },
-                    label = { Text("專屬起始網址（選填）") },
-                    placeholder = { Text("留空則使用預設網址") },
+                    label = { Text(stringResource(R.string.account_dialog_url_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_url_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -822,7 +832,7 @@ private fun AccountEditDialog(
                 }
                 if (errorText != null) {
                     Text(
-                        text = errorText.orEmpty(),
+                        text = errorText!!.asString(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -839,12 +849,12 @@ private fun AccountEditDialog(
                     )
                 },
             ) {
-                Text("儲存")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )
