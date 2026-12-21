@@ -1,0 +1,477 @@
+package com.yang.multiaccountswitcher.ui.screens
+
+import android.app.Activity
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Message
+import android.view.ViewGroup
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yang.multiaccountswitcher.data.Account
+import com.yang.multiaccountswitcher.domain.UrlAction
+import com.yang.multiaccountswitcher.domain.UrlPolicy
+import com.yang.multiaccountswitcher.web.DownloadHelper
+import com.yang.multiaccountswitcher.web.ExternalLinkHandler
+import com.yang.multiaccountswitcher.web.ExternalOpenResult
+import com.yang.multiaccountswitcher.web.ProfileManager
+import com.yang.multiaccountswitcher.web.WebViewFactory
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BrowserScreen(
+    account: Account,
+    startUrl: String?,
+    profileManager: ProfileManager,
+    onBackToList: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onUpdateLastUrl: (String) -> Unit,
+    onClearAccountData: (activeWebView: WebView?, onCompleted: () -> Unit) -> Unit,
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var webViewRef by remember(account.id) { mutableStateOf<WebView?>(null) }
+    var currentUrl by remember(account.id) {
+        mutableStateOf(account.lastUrl?.takeIf { it.isNotBlank() } ?: startUrl.orEmpty())
+    }
+    var progress by remember(account.id) { mutableIntStateOf(0) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
+    var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
+    var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFileCallback
+        pendingFileCallback = null
+        if (callback == null) return@rememberLauncherForActivityResult
+
+        val uris = if (result.resultCode == Activity.RESULT_OK) {
+            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        } else {
+            null
+        }
+        callback.onReceiveValue(uris)
+    }
+
+    val initialUrl = remember(account.id, startUrl, webViewGeneration) {
+        account.lastUrl?.takeIf { it.isNotBlank() } ?: startUrl
+    }
+
+    BackHandler {
+        val webView = webViewRef
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            profileManager.flushCookies(account.id)
+            onBackToList()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, account.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                profileManager.flushCookies(account.id)
+                val urlNow = webViewRef?.url
+                if (UrlPolicy.isPersistableLastUrl(urlNow)) {
+                    onUpdateLastUrl(urlNow.orEmpty())
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            profileManager.flushCookies(account.id)
+            val urlNow = webViewRef?.url
+            if (UrlPolicy.isPersistableLastUrl(urlNow)) {
+                onUpdateLastUrl(urlNow.orEmpty())
+            }
+            webViewRef?.let { webView ->
+                webView.stopLoading()
+                webView.webChromeClient = null
+                webView.webViewClient = WebViewClient()
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            }
+            webViewRef = null
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = account.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = currentUrl.ifBlank { "尚未設定網址" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            profileManager.flushCookies(account.id)
+                            onBackToList()
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回列表")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            if (!startUrl.isNullOrBlank()) {
+                                webViewRef?.loadUrl(startUrl)
+                            } else {
+                                onOpenSettings()
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Default.Home, contentDescription = "回起始網址")
+                    }
+                    IconButton(onClick = { webViewRef?.reload() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "重新整理")
+                    }
+                    IconButton(onClick = { showClearConfirm = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "清除此帳號資料")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (progress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (initialUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("尚未設定此帳號的起始網址")
+                        Button(onClick = onOpenSettings) {
+                            Text("前往設定")
+                        }
+                    }
+                }
+            } else {
+                key(account.id, webViewGeneration) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            val webView = WebViewFactory.create(ctx, account.id, profileManager)
+                            webView.layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            webView.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val url = request?.url?.toString() ?: return false
+                                    return handleUrlAction(
+                                        context = ctx,
+                                        url = url,
+                                        targetWebView = view,
+                                        onMessage = onMessage,
+                                    )
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (!url.isNullOrBlank()) {
+                                        currentUrl = url
+                                        if (UrlPolicy.isPersistableLastUrl(url)) {
+                                            onUpdateLastUrl(url)
+                                        }
+                                    }
+                                }
+
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: SslErrorHandler?,
+                                    error: SslError?,
+                                ) {
+                                    if (handler == null) return
+                                    pendingSslError = handler to (error?.url.orEmpty())
+                                }
+                            }
+
+                            webView.webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    progress = newProgress
+                                }
+
+                                override fun onShowFileChooser(
+                                    webView: WebView?,
+                                    filePathCallback: ValueCallback<Array<Uri>>?,
+                                    fileChooserParams: FileChooserParams?,
+                                ): Boolean {
+                                    pendingFileCallback?.onReceiveValue(null)
+                                    pendingFileCallback = filePathCallback
+
+                                    val chooserIntent = try {
+                                        fileChooserParams?.createIntent()
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                    if (chooserIntent == null) {
+                                        pendingFileCallback?.onReceiveValue(null)
+                                        pendingFileCallback = null
+                                        onMessage("無法開啟檔案選擇器")
+                                        return false
+                                    }
+                                    return try {
+                                        fileChooserLauncher.launch(chooserIntent)
+                                        true
+                                    } catch (_: Exception) {
+                                        pendingFileCallback?.onReceiveValue(null)
+                                        pendingFileCallback = null
+                                        onMessage("找不到可用的檔案選擇器")
+                                        false
+                                    }
+                                }
+
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?,
+                                ): Boolean {
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport
+                                        ?: return false
+                                    val tempWebView = WebView(ctx).apply {
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                popupView: WebView?,
+                                                request: WebResourceRequest?,
+                                            ): Boolean {
+                                                val url = request?.url?.toString()
+                                                if (!url.isNullOrBlank()) {
+                                                    val handledExternally = handleUrlAction(
+                                                        context = ctx,
+                                                        url = url,
+                                                        targetWebView = view,
+                                                        onMessage = onMessage,
+                                                    )
+                                                    if (!handledExternally) {
+                                                        view?.loadUrl(url)
+                                                    }
+                                                }
+                                                popupView?.destroy()
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    transport.webView = tempWebView
+                                    resultMsg.sendToTarget()
+                                    return true
+                                }
+                            }
+
+                            webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                                val result = DownloadHelper.enqueue(
+                                    context = ctx,
+                                    accountId = account.id,
+                                    profileManager = profileManager,
+                                    url = url,
+                                    userAgent = userAgent,
+                                    contentDisposition = contentDisposition,
+                                    mimeType = mimeType,
+                                    referer = webView.url,
+                                )
+                                result.onSuccess { filename ->
+                                    onMessage("已加入系統下載：$filename")
+                                }.onFailure { err ->
+                                    onMessage("下載失敗：${err.message ?: "不支援此下載方式"}")
+                                }
+                            }
+
+                            webViewRef = webView
+                            webView.loadUrl(initialUrl)
+                            webView
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        ClearAccountDialog(
+            accountName = account.displayName,
+            onDismiss = { showClearConfirm = false },
+            onConfirm = {
+                showClearConfirm = false
+                val active = webViewRef
+                webViewRef = null
+                onClearAccountData(active) {
+                    currentUrl = startUrl.orEmpty()
+                    webViewGeneration++
+                }
+            },
+        )
+    }
+
+    pendingSslError?.let { (handler, failingUrl) ->
+        AlertDialog(
+            onDismissRequest = {
+                handler.cancel()
+                pendingSslError = null
+            },
+            title = { Text("SSL 憑證警告") },
+            text = {
+                Text("此網站的安全性憑證無效或已過期：\n$failingUrl\n\n基於安全考量建議取消連線。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        handler.proceed()
+                        pendingSslError = null
+                    },
+                ) {
+                    Text("仍要繼續")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        handler.cancel()
+                        pendingSslError = null
+                    },
+                ) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun ClearAccountDialog(
+    accountName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("清除帳號資料") },
+        text = {
+            Text("確定要清除「$accountName」的所有 Cookie、localStorage、快取與最後網址嗎？\n\n此操作會登出該帳號，且不影響其他帳號。")
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("確定清除", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        },
+    )
+}
+
+private fun handleUrlAction(
+    context: android.content.Context,
+    url: String,
+    targetWebView: WebView?,
+    onMessage: (String) -> Unit,
+): Boolean {
+    return when (val action = UrlPolicy.classify(url)) {
+        is UrlAction.OpenInApp -> false
+        is UrlAction.OpenExternal -> {
+            val result = ExternalLinkHandler.openExternal(context, action.url)
+            if (result is ExternalOpenResult.Failed) {
+                onMessage(result.message)
+            }
+            true
+        }
+        is UrlAction.OpenIntentUri -> {
+            when (val result = ExternalLinkHandler.openIntentUri(context, action.rawUri)) {
+                ExternalOpenResult.OpenedExternal -> Unit
+                is ExternalOpenResult.FallbackInApp -> targetWebView?.loadUrl(result.url)
+                is ExternalOpenResult.Failed -> onMessage(result.message)
+            }
+            true
+        }
+        is UrlAction.Block -> {
+            onMessage("已阻擋連結：${action.reason}")
+            true
+        }
+    }
+}

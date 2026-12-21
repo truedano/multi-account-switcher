@@ -1,0 +1,168 @@
+package com.yang.multiaccountswitcher.ui
+
+import android.webkit.WebView
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yang.multiaccountswitcher.data.Account
+import com.yang.multiaccountswitcher.data.AccountRepository
+import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.domain.UrlPolicy
+import com.yang.multiaccountswitcher.web.ProfileManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class AppUiState(
+    val isLoading: Boolean = true,
+    val isMultiProfileSupported: Boolean = true,
+    val settings: AppSettings = AppSettings(),
+    val activeAccountId: String? = null,
+    val showSettings: Boolean = false,
+    val message: String? = null,
+) {
+    val activeAccount: Account?
+        get() = activeAccountId?.let { id -> settings.accounts.firstOrNull { it.id == id } }
+}
+
+class AppViewModel(
+    private val repository: AccountRepository,
+    val profileManager: ProfileManager,
+    private val savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        AppUiState(
+            isMultiProfileSupported = profileManager.isMultiProfileSupported(),
+            activeAccountId = savedStateHandle[KEY_ACTIVE_ACCOUNT_ID],
+        ),
+    )
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.initializeIfNeeded()
+            repository.settings.collect { settings ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        settings = settings,
+                    )
+                }
+            }
+        }
+    }
+
+    fun effectiveStartUrl(account: Account): String? =
+        repository.effectiveStartUrl(_uiState.value.settings, account)
+
+    fun openAccount(accountId: String) {
+        savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = accountId
+        _uiState.update { it.copy(activeAccountId = accountId, showSettings = false) }
+    }
+
+    fun backToList() {
+        _uiState.value.activeAccountId?.let { profileManager.flushCookies(it) }
+        savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = null
+        _uiState.update { it.copy(activeAccountId = null) }
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(showSettings = true) }
+    }
+
+    fun closeSettings() {
+        _uiState.update { it.copy(showSettings = false) }
+    }
+
+    fun renameAndEditAccount(accountId: String, newName: String, startUrlOverride: String?): String? {
+        val trimmedName = newName.trim()
+        if (trimmedName.isEmpty()) return "帳號名稱不可為空白"
+
+        val trimmedUrl = startUrlOverride?.trim().orEmpty()
+        val existingOverride = _uiState.value.settings.accounts
+            .firstOrNull { it.id == accountId }?.startUrl?.trim().orEmpty()
+        val normalizedNewOverride = if (trimmedUrl.isNotEmpty()) {
+            val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
+            if (normalized.isFailure) {
+                return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+            }
+            normalized.getOrNull().orEmpty()
+        } else {
+            ""
+        }
+
+        viewModelScope.launch {
+            repository.renameAccount(accountId, trimmedName)
+            if (normalizedNewOverride != existingOverride) {
+                repository.updateAccountStartUrl(accountId, normalizedNewOverride.ifEmpty { null })
+            }
+            showMessage("已更新帳號設定")
+        }
+        return null
+    }
+
+    fun moveAccountUp(accountId: String) {
+        viewModelScope.launch { repository.moveAccountUp(accountId) }
+    }
+
+    fun moveAccountDown(accountId: String) {
+        viewModelScope.launch { repository.moveAccountDown(accountId) }
+    }
+
+    fun updateGlobalStartUrl(rawUrl: String): String? {
+        val normalized = UrlPolicy.normalizeStartUrl(rawUrl)
+        if (normalized.isFailure) {
+            return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+        }
+        viewModelScope.launch {
+            repository.updateGlobalStartUrl(rawUrl)
+            showMessage("已儲存起始網址：${normalized.getOrNull()}")
+            closeSettings()
+        }
+        return null
+    }
+
+    fun updateLastUrl(accountId: String, url: String?) {
+        if (!UrlPolicy.isPersistableLastUrl(url)) return
+        viewModelScope.launch {
+            repository.updateLastUrl(accountId, url)
+        }
+    }
+
+    fun flushCookies(accountId: String) {
+        profileManager.flushCookies(accountId)
+    }
+
+    fun clearAccountData(
+        accountId: String,
+        activeWebView: WebView?,
+        onCompleted: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = profileManager.clearAccountData(accountId, activeWebView)
+            repository.clearAccountLastUrl(accountId)
+            val note = if (result.profileDeleted) {
+                "已完全清除該帳號資料"
+            } else {
+                "已清除 Cookie 與網頁儲存（部分快取將於重啟後釋放）"
+            }
+            showMessage(note)
+            onCompleted()
+        }
+    }
+
+    fun showMessage(msg: String) {
+        _uiState.update { it.copy(message = msg) }
+    }
+
+    fun dismissMessage() {
+        _uiState.update { it.copy(message = null) }
+    }
+
+    companion object {
+        private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
+    }
+}

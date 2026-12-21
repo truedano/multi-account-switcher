@@ -1,0 +1,132 @@
+package com.yang.multiaccountswitcher
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yang.multiaccountswitcher.data.DataStoreAccountRepository
+import com.yang.multiaccountswitcher.ui.AppViewModel
+import com.yang.multiaccountswitcher.ui.screens.AccountListScreen
+import com.yang.multiaccountswitcher.ui.screens.BrowserScreen
+import com.yang.multiaccountswitcher.ui.screens.SettingsScreen
+import com.yang.multiaccountswitcher.ui.screens.UnsupportedScreen
+import com.yang.multiaccountswitcher.web.ProfileManager
+
+object AppInfo {
+    const val DISPLAY_NAME: String = "多帳號切換"
+}
+
+private val Context.appDataStore by preferencesDataStore(name = "multi_account_prefs")
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val appContext = applicationContext
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                val savedStateHandle: SavedStateHandle = extras.createSavedStateHandle()
+                return AppViewModel(
+                    repository = DataStoreAccountRepository(appContext.appDataStore),
+                    profileManager = ProfileManager(),
+                    savedStateHandle = savedStateHandle,
+                ) as T
+            }
+        }
+
+        setContent {
+            val vm: AppViewModel = viewModel(factory = factory)
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            val snackbarHostState = remember { SnackbarHostState() }
+
+            LaunchedEffect(state.message) {
+                val msg = state.message ?: return@LaunchedEffect
+                snackbarHostState.showSnackbar(msg)
+                vm.dismissMessage()
+            }
+
+            MaterialTheme {
+                Scaffold(
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                ) { innerPadding ->
+                    when {
+                        !state.isMultiProfileSupported -> {
+                            UnsupportedScreen(modifier = Modifier.padding(innerPadding))
+                        }
+
+                        state.isLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        state.showSettings -> {
+                            SettingsScreen(
+                                currentGlobalStartUrl = state.settings.globalStartUrl,
+                                onBack = vm::closeSettings,
+                                onSaveGlobalStartUrl = vm::updateGlobalStartUrl,
+                                modifier = Modifier.padding(innerPadding),
+                            )
+                        }
+
+                        state.activeAccount != null -> {
+                            val account = state.activeAccount!!
+                            BrowserScreen(
+                                account = account,
+                                startUrl = vm.effectiveStartUrl(account),
+                                profileManager = vm.profileManager,
+                                onBackToList = vm::backToList,
+                                onOpenSettings = vm::openSettings,
+                                onUpdateLastUrl = { url -> vm.updateLastUrl(account.id, url) },
+                                onClearAccountData = { activeWebView, onCompleted ->
+                                    vm.clearAccountData(account.id, activeWebView, onCompleted)
+                                },
+                                onMessage = vm::showMessage,
+                                modifier = Modifier.padding(innerPadding),
+                            )
+                        }
+
+                        else -> {
+                            AccountListScreen(
+                                settings = state.settings,
+                                onOpenAccount = vm::openAccount,
+                                onOpenSettings = vm::openSettings,
+                                onMoveUp = vm::moveAccountUp,
+                                onMoveDown = vm::moveAccountDown,
+                                onEditAccount = vm::renameAndEditAccount,
+                                modifier = Modifier.padding(innerPadding),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
