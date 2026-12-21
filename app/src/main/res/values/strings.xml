@@ -120,4 +120,26 @@
     <string name="download_description">Downloading via Multi-Account Switcher</string>
     <string name="download_error_unsupported_scheme">Only http/https file downloads are supported</string>
     <string name="settings_app_version">Version: v%1$s (%2$d)</string>
+    <string name="update_check_button">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_available_title">New version v%1$s available</string>
+    <string name="update_current_version">Current version: v%1$s</string>
+    <string name="update_notes_label">Release notes:</string>
+    <string name="update_notes_default">A new version is available. Updating is recommended for the latest fixes and improvements.</string>
+    <string name="update_download_now">Download update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading_title">Downloading update…</string>
+    <string name="update_download_complete_title">Download complete</string>
+    <string name="update_download_complete_body">The latest APK has been downloaded. Tap Install now to finish updating. (Allow installing from unknown sources if prompted.)</string>
+    <string name="update_install_now">Install now</string>
+    <string name="update_up_to_date_title">You are up to date</string>
+    <string name="update_up_to_date_body">Current version v%1$s. No updates available.</string>
+    <string name="update_error_title">Notice</string>
+    <string name="update_ok">OK</string>
+    <string name="update_close">Close</string>
+    <string name="update_error_not_found">No public release found yet, or the GitHub repository is private.</string>
+    <string name="update_error_check_failed">Failed to check updates: %1$s</string>
+    <string name="update_error_download_http">Download failed (HTTP %1$d)</string>
+    <string name="update_error_download_incomplete">Downloaded APK is incomplete. Please try again.</string>
+    <string name="update_error_download_failed">Download error: %1$s</string>
 </resources>

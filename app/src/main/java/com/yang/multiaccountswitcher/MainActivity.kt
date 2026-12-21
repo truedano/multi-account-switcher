@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,12 +29,16 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yang.multiaccountswitcher.data.DataStoreAccountRepository
 import com.yang.multiaccountswitcher.ui.AppViewModel
+import com.yang.multiaccountswitcher.ui.components.AppUpdateDialog
 import com.yang.multiaccountswitcher.ui.screens.AccountListScreen
 import com.yang.multiaccountswitcher.ui.screens.BrowserScreen
 import com.yang.multiaccountswitcher.ui.screens.SettingsScreen
 import com.yang.multiaccountswitcher.ui.screens.UnsupportedScreen
 import com.yang.multiaccountswitcher.ui.theme.MultiAccountTheme
+import com.yang.multiaccountswitcher.updater.AppUpdateManager
+import com.yang.multiaccountswitcher.updater.UpdateUiState
 import com.yang.multiaccountswitcher.web.ProfileManager
+import kotlinx.coroutines.launch
 
 object AppInfo {
     const val DISPLAY_NAME: String = "Multi-Account Switcher"
@@ -85,6 +90,13 @@ class MainActivity : AppCompatActivity() {
             val state by vm.uiState.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
             val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val updateManager = remember(appContext) { AppUpdateManager(appContext) }
+            val updateState by updateManager.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                updateManager.checkForUpdates(isManual = false)
+            }
 
             LaunchedEffect(state.message) {
                 val msg = state.message ?: return@LaunchedEffect
@@ -120,6 +132,12 @@ class MainActivity : AppCompatActivity() {
                                 onSaveGlobalStartUrl = vm::updateGlobalStartUrl,
                                 onAddSavedStartUrl = vm::addSavedStartUrl,
                                 onRemoveSavedStartUrl = vm::removeSavedStartUrl,
+                                isCheckingUpdate = updateState is UpdateUiState.Checking,
+                                onCheckForUpdates = {
+                                    scope.launch {
+                                        updateManager.checkForUpdates(isManual = true)
+                                    }
+                                },
                                 modifier = Modifier.padding(innerPadding),
                             )
                         }
@@ -163,6 +181,17 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+
+                AppUpdateDialog(
+                    state = updateState,
+                    onStartDownload = { apkUrl ->
+                        scope.launch { updateManager.downloadApk(apkUrl) }
+                    },
+                    onInstall = { apkFile ->
+                        updateManager.installApk(apkFile)
+                    },
+                    onDismiss = updateManager::dismissUpdate,
+                )
             }
         }
     }

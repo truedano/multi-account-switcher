@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -59,6 +60,8 @@ fun SettingsScreen(
     onSaveGlobalStartUrl: (String) -> UiText?,
     onAddSavedStartUrl: (String) -> UiText? = onSaveGlobalStartUrl,
     onRemoveSavedStartUrl: (String) -> Unit = {},
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var urlInput by remember { mutableStateOf("") }
@@ -277,6 +280,18 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isCheckingUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isCheckingUpdate) R.string.update_checking
+                                else R.string.update_check_button,
+                            ),
+                        )
+                    }
                 }
             }
         }
