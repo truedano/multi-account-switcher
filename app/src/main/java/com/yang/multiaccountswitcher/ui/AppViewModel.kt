@@ -9,6 +9,7 @@ import com.yang.multiaccountswitcher.data.AccountRepository
 import com.yang.multiaccountswitcher.data.AppSettings
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 import com.yang.multiaccountswitcher.web.ProfileManager
+import com.yang.multiaccountswitcher.web.WebViewPool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,8 @@ class AppViewModel(
     val profileManager: ProfileManager,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+
+    val webViewPool = WebViewPool(profileManager = profileManager)
 
     private val _uiState = MutableStateFlow(
         AppUiState(
@@ -142,7 +145,8 @@ class AppViewModel(
         onCompleted: () -> Unit,
     ) {
         viewModelScope.launch {
-            val result = profileManager.clearAccountData(accountId, activeWebView)
+            val pooled = webViewPool.remove(accountId)
+            val result = profileManager.clearAccountData(accountId, pooled ?: activeWebView)
             repository.clearAccountLastUrl(accountId)
             val note = if (result.profileDeleted) {
                 "已完全清除該帳號資料"
@@ -152,6 +156,15 @@ class AppViewModel(
             showMessage(note)
             onCompleted()
         }
+    }
+
+    fun trimBackgroundWebViews() {
+        webViewPool.trimBackground(_uiState.value.activeAccountId)
+    }
+
+    override fun onCleared() {
+        webViewPool.clearAll()
+        super.onCleared()
     }
 
     fun showMessage(msg: String) {

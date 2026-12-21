@@ -61,6 +61,7 @@ import com.yang.multiaccountswitcher.web.ExternalLinkHandler
 import com.yang.multiaccountswitcher.web.ExternalOpenResult
 import com.yang.multiaccountswitcher.web.ProfileManager
 import com.yang.multiaccountswitcher.web.WebViewFactory
+import com.yang.multiaccountswitcher.web.WebViewPool
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +69,7 @@ fun BrowserScreen(
     account: Account,
     startUrl: String?,
     profileManager: ProfileManager,
+    webViewPool: WebViewPool,
     onBackToList: () -> Unit,
     onOpenSettings: () -> Unit,
     onUpdateLastUrl: (String) -> Unit,
@@ -138,11 +140,10 @@ fun BrowserScreen(
                 onUpdateLastUrl(urlNow.orEmpty())
             }
             webViewRef?.let { webView ->
-                webView.stopLoading()
                 webView.webChromeClient = null
                 webView.webViewClient = WebViewClient()
-                (webView.parent as? ViewGroup)?.removeView(webView)
-                webView.destroy()
+                webViewPool.pause(account.id)
+                webViewPool.detach(account.id)
             }
             webViewRef = null
         }
@@ -233,11 +234,16 @@ fun BrowserScreen(
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
-                            val webView = WebViewFactory.create(ctx, account.id, profileManager)
-                            webView.layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
+                            val cached = webViewPool.get(account.id)
+                            val isNewlyCreated = cached == null
+                            val webView = cached ?: WebViewFactory.create(ctx, account.id, profileManager).also {
+                                it.layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                webViewPool.put(account.id, it)
+                            }
+                            (webView.parent as? ViewGroup)?.removeView(webView)
                             webView.webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
@@ -362,7 +368,12 @@ fun BrowserScreen(
                             }
 
                             webViewRef = webView
-                            webView.loadUrl(initialUrl)
+                            if (isNewlyCreated) {
+                                webView.loadUrl(initialUrl)
+                            } else {
+                                currentUrl = webView.url?.takeIf { it.isNotBlank() } ?: initialUrl
+                                progress = if (webView.progress in 1..99) webView.progress else 100
+                            }
                             webView
                         },
                     )

@@ -40,6 +40,24 @@ object AppInfo {
 private val Context.appDataStore by preferencesDataStore(name = "multi_account_prefs")
 
 class MainActivity : ComponentActivity() {
+    private var appViewModelRef: AppViewModel? = null
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == TRIM_MEMORY_RUNNING_LOW ||
+            level == TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= TRIM_MEMORY_MODERATE
+        ) {
+            appViewModelRef?.trimBackgroundWebViews()
+        }
+    }
+
+    override fun onDestroy() {
+        appViewModelRef?.webViewPool?.clearAll()
+        appViewModelRef = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -58,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val vm: AppViewModel = viewModel(factory = factory)
+            appViewModelRef = vm
             val state by vm.uiState.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
 
@@ -102,6 +121,7 @@ class MainActivity : ComponentActivity() {
                                 account = account,
                                 startUrl = vm.effectiveStartUrl(account),
                                 profileManager = vm.profileManager,
+                                webViewPool = vm.webViewPool,
                                 onBackToList = vm::backToList,
                                 onOpenSettings = vm::openSettings,
                                 onUpdateLastUrl = { url -> vm.updateLastUrl(account.id, url) },
