@@ -39,6 +39,8 @@ class WebViewPool(
     private val tracker = LruEvictionTracker(maxSize)
     private val views = mutableMapOf<String, WebView>()
 
+    fun cachedIds(): Set<String> = views.keys.toSet()
+
     fun get(accountId: String): WebView? {
         val webView = views[accountId] ?: return null
         tracker.touch(accountId)

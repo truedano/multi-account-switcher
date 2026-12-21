@@ -21,6 +21,7 @@ data class AppUiState(
     val isMultiProfileSupported: Boolean = true,
     val settings: AppSettings = AppSettings(),
     val activeAccountId: String? = null,
+    val warmAccountIds: Set<String> = emptySet(),
     val showSettings: Boolean = false,
     val message: String? = null,
 ) {
@@ -61,15 +62,67 @@ class AppViewModel(
     fun effectiveStartUrl(account: Account): String? =
         repository.effectiveStartUrl(_uiState.value.settings, account)
 
+    fun syncWarmAccounts() {
+        _uiState.update { it.copy(warmAccountIds = webViewPool.cachedIds()) }
+    }
+
     fun openAccount(accountId: String) {
         savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = accountId
-        _uiState.update { it.copy(activeAccountId = accountId, showSettings = false) }
+        _uiState.update {
+            it.copy(
+                activeAccountId = accountId,
+                showSettings = false,
+                warmAccountIds = webViewPool.cachedIds(),
+            )
+        }
     }
 
     fun backToList() {
         _uiState.value.activeAccountId?.let { profileManager.flushCookies(it) }
         savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = null
-        _uiState.update { it.copy(activeAccountId = null) }
+        _uiState.update {
+            it.copy(
+                activeAccountId = null,
+                warmAccountIds = webViewPool.cachedIds(),
+            )
+        }
+    }
+
+    fun addAccount(name: String?, startUrlOverride: String?, group: String? = null): String? {
+        val trimmedUrl = startUrlOverride?.trim().orEmpty()
+        if (trimmedUrl.isNotEmpty()) {
+            val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
+            if (normalized.isFailure) {
+                return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+            }
+        }
+        viewModelScope.launch {
+            val result = repository.addAccount(name, trimmedUrl.ifEmpty { null }, group)
+            result.onSuccess { created ->
+                showMessage("已新增「${created.displayName}」")
+            }.onFailure { err ->
+                showMessage(err.message ?: "新增帳號失敗")
+            }
+        }
+        return null
+    }
+
+    fun deleteAccount(accountId: String) {
+        viewModelScope.launch {
+            val pooled = webViewPool.remove(accountId)
+            profileManager.clearAccountData(accountId, pooled)
+            repository.deleteAccount(accountId)
+            if (_uiState.value.activeAccountId == accountId) {
+                savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = null
+            }
+            _uiState.update { state ->
+                state.copy(
+                    activeAccountId = if (state.activeAccountId == accountId) null else state.activeAccountId,
+                    warmAccountIds = webViewPool.cachedIds(),
+                    message = "已刪除帳號槽位",
+                )
+            }
+        }
     }
 
     fun openSettings() {
@@ -80,13 +133,18 @@ class AppViewModel(
         _uiState.update { it.copy(showSettings = false) }
     }
 
-    fun renameAndEditAccount(accountId: String, newName: String, startUrlOverride: String?): String? {
+    fun renameAndEditAccount(
+        accountId: String,
+        newName: String,
+        startUrlOverride: String?,
+        group: String? = null,
+    ): String? {
         val trimmedName = newName.trim()
         if (trimmedName.isEmpty()) return "帳號名稱不可為空白"
 
         val trimmedUrl = startUrlOverride?.trim().orEmpty()
-        val existingOverride = _uiState.value.settings.accounts
-            .firstOrNull { it.id == accountId }?.startUrl?.trim().orEmpty()
+        val existingAccount = _uiState.value.settings.accounts.firstOrNull { it.id == accountId }
+        val existingOverride = existingAccount?.startUrl?.trim().orEmpty()
         val normalizedNewOverride = if (trimmedUrl.isNotEmpty()) {
             val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
             if (normalized.isFailure) {
@@ -97,10 +155,16 @@ class AppViewModel(
             ""
         }
 
+        val normalizedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
+        val existingGroup = existingAccount?.group?.trim()?.takeIf { it.isNotEmpty() }
+
         viewModelScope.launch {
             repository.renameAccount(accountId, trimmedName)
             if (normalizedNewOverride != existingOverride) {
                 repository.updateAccountStartUrl(accountId, normalizedNewOverride.ifEmpty { null })
+            }
+            if (normalizedGroup != existingGroup) {
+                repository.updateAccountGroup(accountId, normalizedGroup)
             }
             showMessage("已更新帳號設定")
         }
@@ -122,10 +186,28 @@ class AppViewModel(
         }
         viewModelScope.launch {
             repository.updateGlobalStartUrl(rawUrl)
-            showMessage("已儲存起始網址：${normalized.getOrNull()}")
-            closeSettings()
+            showMessage("已設為預設網址：${normalized.getOrNull()}")
         }
         return null
+    }
+
+    fun addSavedStartUrl(rawUrl: String): String? {
+        val normalized = UrlPolicy.normalizeStartUrl(rawUrl)
+        if (normalized.isFailure) {
+            return normalized.exceptionOrNull()?.message ?: "起始網址格式無效"
+        }
+        viewModelScope.launch {
+            repository.addSavedStartUrl(rawUrl)
+            showMessage("已加入常用網址：${normalized.getOrNull()}")
+        }
+        return null
+    }
+
+    fun removeSavedStartUrl(url: String) {
+        viewModelScope.launch {
+            repository.removeSavedStartUrl(url)
+            showMessage("已移除常用網址")
+        }
     }
 
     fun updateLastUrl(accountId: String, url: String?) {
@@ -160,6 +242,7 @@ class AppViewModel(
 
     fun trimBackgroundWebViews() {
         webViewPool.trimBackground(_uiState.value.activeAccountId)
+        syncWarmAccounts()
     }
 
     override fun onCleared() {

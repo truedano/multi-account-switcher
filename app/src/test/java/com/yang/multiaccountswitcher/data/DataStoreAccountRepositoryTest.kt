@@ -141,4 +141,85 @@ class DataStoreAccountRepositoryTest {
             scope2.cancel()
         }
     }
+
+    @Test
+    fun addAndDeleteAccount_generatesUniqueIdsAndNormalizesOrder() = runTest {
+        val file = tempFolder.newFile("prefs_add_delete.preferences_pb")
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val repo = createRepo(file, scope)
+            repo.initializeIfNeeded()
+
+            val added1 = repo.addAccount(name = "備用 11", rawStartUrl = "example.com/11").getOrThrow()
+            assertEquals("acc_11", added1.id)
+            assertEquals("備用 11", added1.displayName)
+            assertEquals("https://example.com/11", added1.startUrl)
+            assertEquals(11, repo.settings.first().accounts.size)
+
+            assertTrue(repo.deleteAccount("acc_11").isSuccess)
+            assertEquals(10, repo.settings.first().accounts.size)
+
+            // Deleting acc_11 and adding again must not reuse acc_11
+            val added2 = repo.addAccount(name = null, rawStartUrl = null).getOrThrow()
+            assertEquals("acc_12", added2.id)
+            assertEquals("帳號 12", added2.displayName)
+            assertEquals((0..10).toList(), repo.settings.first().accounts.map { it.sortOrder })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun savedStartUrls_supportsMultipleAddDedupDefaultSwitchAndRemove() = runTest {
+        val file = tempFolder.newFile("prefs_saved_urls.preferences_pb")
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val repo = createRepo(file, scope)
+            repo.initializeIfNeeded()
+
+            assertTrue(repo.addSavedStartUrl("muse.ai").isSuccess)
+            assertTrue(repo.addSavedStartUrl("example.com").isSuccess)
+            // Duplicate ignored
+            assertTrue(repo.addSavedStartUrl("https://muse.ai").isSuccess)
+
+            val afterAdd = repo.settings.first()
+            assertEquals("https://muse.ai", afterAdd.globalStartUrl)
+            assertEquals(listOf("https://muse.ai", "https://example.com"), afterAdd.savedStartUrls)
+
+            // Switch default
+            assertTrue(repo.updateGlobalStartUrl("https://example.com").isSuccess)
+            assertEquals("https://example.com", repo.settings.first().globalStartUrl)
+
+            // Remove current default falls back to remaining saved URL
+            repo.removeSavedStartUrl("https://example.com")
+            val afterRemove = repo.settings.first()
+            assertEquals("https://muse.ai", afterRemove.globalStartUrl)
+            assertEquals(listOf("https://muse.ai"), afterRemove.savedStartUrls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun accountGroup_persistsUpdatesAndClearsProperly() = runTest {
+        val file = tempFolder.newFile("prefs_groups.preferences_pb")
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val repo = createRepo(file, scope)
+            repo.initializeIfNeeded()
+
+            assertTrue(repo.updateAccountGroup("acc_01", "  工作  ").isSuccess)
+            val created = repo.addAccount(name = "生活備用", rawStartUrl = null, group = "生活").getOrThrow()
+
+            val settings = repo.settings.first()
+            assertEquals("工作", settings.accounts.first { it.id == "acc_01" }.group)
+            assertEquals("生活", settings.accounts.first { it.id == created.id }.group)
+            assertNull(settings.accounts.first { it.id == "acc_02" }.group)
+
+            assertTrue(repo.updateAccountGroup("acc_01", "   ").isSuccess)
+            assertNull(repo.settings.first().accounts.first { it.id == "acc_01" }.group)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

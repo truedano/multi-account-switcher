@@ -55,7 +55,7 @@ class AppUiTest {
                     onOpenSettings = {},
                     onMoveUp = { movedUpId = it },
                     onMoveDown = { movedDownId = it },
-                    onEditAccount = { _, newName, _ ->
+                    onEditAccount = { _, newName, _, _ ->
                         if (newName.isBlank()) "帳號名稱不可為空白"
                         else {
                             savedName = newName
@@ -107,13 +107,13 @@ class AppUiTest {
             }
         }
 
-        composeRule.onNodeWithText("全域服務起始網址").performTextInput("javascript:alert(1)")
-        composeRule.onNodeWithText("儲存設定").performClick()
+        composeRule.onNodeWithText("新增服務網址").performTextInput("javascript:alert(1)")
+        composeRule.onNodeWithText(" 加入常用網址").performClick()
         composeRule.onNodeWithText("僅支援 http 或 https 網址").assertIsDisplayed()
 
-        composeRule.onNodeWithText("全域服務起始網址").performTextClearance()
-        composeRule.onNodeWithText("全域服務起始網址").performTextInput("example.com")
-        composeRule.onNodeWithText("儲存設定").performClick()
+        composeRule.onNodeWithText("新增服務網址").performTextClearance()
+        composeRule.onNodeWithText("新增服務網址").performTextInput("example.com")
+        composeRule.onNodeWithText(" 加入常用網址").performClick()
         assertEquals("https://example.com", savedUrl)
     }
 

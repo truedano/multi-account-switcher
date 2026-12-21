@@ -14,16 +14,27 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -32,10 +43,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +60,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,6 +73,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.domain.UrlAction
 import com.yang.multiaccountswitcher.domain.UrlPolicy
+import com.yang.multiaccountswitcher.ui.theme.WarmGreen
+import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
+import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
 import com.yang.multiaccountswitcher.web.DownloadHelper
 import com.yang.multiaccountswitcher.web.ExternalLinkHandler
 import com.yang.multiaccountswitcher.web.ExternalOpenResult
@@ -67,9 +87,12 @@ import com.yang.multiaccountswitcher.web.WebViewPool
 @Composable
 fun BrowserScreen(
     account: Account,
+    allAccounts: List<Account>,
+    warmAccountIds: Set<String>,
     startUrl: String?,
     profileManager: ProfileManager,
     webViewPool: WebViewPool,
+    onSwitchAccount: (String) -> Unit,
     onBackToList: () -> Unit,
     onOpenSettings: () -> Unit,
     onUpdateLastUrl: (String) -> Unit,
@@ -86,6 +109,7 @@ fun BrowserScreen(
     }
     var progress by remember(account.id) { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showAccountSwitcher by remember { mutableStateOf(false) }
     var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
     var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -153,21 +177,53 @@ fun BrowserScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
                 title = {
-                    Column {
-                        Text(
-                            text = account.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = currentUrl.ifBlank { "尚未設定網址" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Row(
+                        modifier = Modifier.clickable { showAccountSwitcher = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(accountBadgeColor(account.id)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = account.displayName.trim().take(1).ifEmpty { "#" },
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = account.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "快速切換帳號",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Text(
+                                text = compactUrlLabel(currentUrl),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -379,6 +435,79 @@ fun BrowserScreen(
                     )
                 }
             }
+        }
+    }
+
+    if (showAccountSwitcher) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAccountSwitcher = false },
+            sheetState = sheetState,
+        ) {
+            Text(
+                text = "快速切換帳號",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(allAccounts, key = { it.id }) { item ->
+                    val isCurrent = item.id == account.id
+                    val isWarm = item.id in warmAccountIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showAccountSwitcher = false
+                                if (!isCurrent) {
+                                    onSwitchAccount(item.id)
+                                }
+                            }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(accountBadgeColor(item.id)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = item.displayName.trim().take(1).ifEmpty { "#" },
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = item.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isWarm && !isCurrent) {
+                            Text(
+                                text = "秒切",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGreen,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        if (isCurrent) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "目前帳號",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.size(16.dp))
         }
     }
 

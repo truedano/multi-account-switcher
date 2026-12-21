@@ -15,10 +15,19 @@ interface AccountRepository {
     val settings: Flow<AppSettings>
 
     suspend fun initializeIfNeeded()
+    suspend fun addAccount(
+        name: String? = null,
+        rawStartUrl: String? = null,
+        group: String? = null,
+    ): Result<Account>
+    suspend fun deleteAccount(accountId: String): Result<Unit>
     suspend fun renameAccount(accountId: String, newName: String): Result<Unit>
+    suspend fun updateAccountGroup(accountId: String, group: String?): Result<Unit>
     suspend fun moveAccountUp(accountId: String)
     suspend fun moveAccountDown(accountId: String)
     suspend fun updateGlobalStartUrl(rawUrl: String): Result<String>
+    suspend fun addSavedStartUrl(rawUrl: String): Result<String>
+    suspend fun removeSavedStartUrl(url: String)
     suspend fun updateAccountStartUrl(accountId: String, rawUrl: String?): Result<String?>
     suspend fun updateLastUrl(accountId: String, url: String?)
     suspend fun clearAccountLastUrl(accountId: String)
@@ -33,9 +42,15 @@ class DataStoreAccountRepository(
 
     override val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         val globalStartUrl = prefs[KEY_GLOBAL_START_URL]?.takeIf { it.isNotBlank() }
+        val rawSaved = decodeStringList(prefs[KEY_SAVED_START_URLS_JSON])
+        val savedStartUrls = buildList {
+            if (globalStartUrl != null && globalStartUrl !in rawSaved) add(globalStartUrl)
+            rawSaved.forEach { if (it !in this) add(it) }
+        }
         val accounts = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).sortedBy { it.sortOrder }
         AppSettings(
             globalStartUrl = globalStartUrl,
+            savedStartUrls = savedStartUrls,
             accounts = accounts,
         )
     }
@@ -46,6 +61,62 @@ class DataStoreAccountRepository(
                 prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(defaultAccounts())
             }
         }
+    }
+
+    override suspend fun addAccount(
+        name: String?,
+        rawStartUrl: String?,
+        group: String?,
+    ): Result<Account> {
+        val trimmedUrl = rawStartUrl?.trim().orEmpty()
+        val normalizedUrl = if (trimmedUrl.isNotEmpty()) {
+            StartUrlNormalizer.normalize(trimmedUrl).getOrElse {
+                return Result.failure(it)
+            }
+        } else {
+            null
+        }
+        val cleanedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
+
+        lateinit var created: Account
+        dataStore.edit { prefs ->
+            val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+            val nextNumber = maxOf(
+                prefs[KEY_NEXT_ACCOUNT_NUM] ?: (DEFAULT_ACCOUNT_COUNT + 1),
+                current.size + 1,
+                current.mapNotNull { it.id.removePrefix("acc_").toIntOrNull() }.maxOrNull()?.plus(1)
+                    ?: (DEFAULT_ACCOUNT_COUNT + 1),
+            )
+            val displayName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "帳號 $nextNumber"
+            created = Account(
+                id = "acc_%02d".format(nextNumber),
+                displayName = displayName,
+                startUrl = normalizedUrl,
+                lastUrl = null,
+                sortOrder = current.size,
+                group = cleanedGroup,
+            )
+            prefs[KEY_NEXT_ACCOUNT_NUM] = nextNumber + 1
+            prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.normalize(current + created))
+        }
+        return Result.success(created)
+    }
+
+    override suspend fun deleteAccount(accountId: String): Result<Unit> {
+        var found = false
+        dataStore.edit { prefs ->
+            val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+            val remaining = current.filterNot { account ->
+                val match = account.id == accountId
+                if (match) found = true
+                match
+            }
+            if (found) {
+                prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.normalize(remaining))
+            }
+        }
+        return if (found) Result.success(Unit)
+        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
     }
 
     override suspend fun renameAccount(accountId: String, newName: String): Result<Unit> {
@@ -60,6 +131,27 @@ class DataStoreAccountRepository(
                 if (account.id == accountId) {
                     found = true
                     account.copy(displayName = trimmed)
+                } else {
+                    account
+                }
+            }
+            if (found) {
+                prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(updated)
+            }
+        }
+        return if (found) Result.success(Unit)
+        else Result.failure(NoSuchElementException("找不到帳號：$accountId"))
+    }
+
+    override suspend fun updateAccountGroup(accountId: String, group: String?): Result<Unit> {
+        val cleanedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
+        var found = false
+        dataStore.edit { prefs ->
+            val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+            val updated = current.map { account ->
+                if (account.id == accountId) {
+                    found = true
+                    account.copy(group = cleanedGroup)
                 } else {
                     account
                 }
@@ -92,6 +184,11 @@ class DataStoreAccountRepository(
         }
         dataStore.edit { prefs ->
             prefs[KEY_GLOBAL_START_URL] = normalized
+            val saved = decodeStringList(prefs[KEY_SAVED_START_URLS_JSON]).toMutableList()
+            if (normalized !in saved) {
+                saved.add(normalized)
+                prefs[KEY_SAVED_START_URLS_JSON] = encodeStringList(saved)
+            }
             val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
             val updated = current.map { account ->
                 if (account.startUrl.isNullOrBlank()) account.copy(lastUrl = null) else account
@@ -99,6 +196,47 @@ class DataStoreAccountRepository(
             prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(updated)
         }
         return Result.success(normalized)
+    }
+
+    override suspend fun addSavedStartUrl(rawUrl: String): Result<String> {
+        val normalized = StartUrlNormalizer.normalize(rawUrl).getOrElse {
+            return Result.failure(it)
+        }
+        dataStore.edit { prefs ->
+            val currentGlobal = prefs[KEY_GLOBAL_START_URL]?.takeIf { it.isNotBlank() }
+            val saved = decodeStringList(prefs[KEY_SAVED_START_URLS_JSON]).toMutableList()
+            if (currentGlobal != null && currentGlobal !in saved) {
+                saved.add(0, currentGlobal)
+            }
+            if (normalized !in saved) {
+                saved.add(normalized)
+            }
+            prefs[KEY_SAVED_START_URLS_JSON] = encodeStringList(saved)
+            if (currentGlobal == null) {
+                prefs[KEY_GLOBAL_START_URL] = normalized
+            }
+        }
+        return Result.success(normalized)
+    }
+
+    override suspend fun removeSavedStartUrl(url: String) {
+        dataStore.edit { prefs ->
+            val currentGlobal = prefs[KEY_GLOBAL_START_URL]?.takeIf { it.isNotBlank() }
+            val saved = decodeStringList(prefs[KEY_SAVED_START_URLS_JSON])
+                .let { list ->
+                    if (currentGlobal != null && currentGlobal !in list) listOf(currentGlobal) + list else list
+                }
+                .filterNot { it == url }
+            prefs[KEY_SAVED_START_URLS_JSON] = encodeStringList(saved)
+            if (currentGlobal == url) {
+                val nextGlobal = saved.firstOrNull()
+                if (nextGlobal != null) {
+                    prefs[KEY_GLOBAL_START_URL] = nextGlobal
+                } else {
+                    prefs.remove(KEY_GLOBAL_START_URL)
+                }
+            }
+        }
     }
 
     override suspend fun updateAccountStartUrl(accountId: String, rawUrl: String?): Result<String?> {
@@ -163,6 +301,7 @@ class DataStoreAccountRepository(
             obj.put("startUrl", account.startUrl ?: JSONObject.NULL)
             obj.put("lastUrl", account.lastUrl ?: JSONObject.NULL)
             obj.put("sortOrder", account.sortOrder)
+            obj.put("group", account.group ?: JSONObject.NULL)
             array.put(obj)
         }
         return array.toString()
@@ -180,6 +319,7 @@ class DataStoreAccountRepository(
                     startUrl = obj.optStringOrNull("startUrl"),
                     lastUrl = obj.optStringOrNull("lastUrl"),
                     sortOrder = obj.optInt("sortOrder", index),
+                    group = obj.optStringOrNull("group"),
                 )
             }
         } catch (_: Exception) {
@@ -192,9 +332,28 @@ class DataStoreAccountRepository(
         return optString(key).takeIf { it.isNotBlank() }
     }
 
+    private fun encodeStringList(items: List<String>): String {
+        val array = JSONArray()
+        items.forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun decodeStringList(json: String?): List<String> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(json)
+            List(array.length()) { index -> array.getString(index) }
+                .filter { it.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     companion object {
         const val DEFAULT_ACCOUNT_COUNT = 10
         private val KEY_GLOBAL_START_URL = stringPreferencesKey("global_start_url")
+        private val KEY_SAVED_START_URLS_JSON = stringPreferencesKey("saved_start_urls_json")
         private val KEY_ACCOUNTS_JSON = stringPreferencesKey("accounts_json")
+        private val KEY_NEXT_ACCOUNT_NUM = androidx.datastore.preferences.core.intPreferencesKey("next_account_num")
     }
 }

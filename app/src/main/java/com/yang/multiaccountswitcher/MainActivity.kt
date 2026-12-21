@@ -31,6 +31,7 @@ import com.yang.multiaccountswitcher.ui.screens.AccountListScreen
 import com.yang.multiaccountswitcher.ui.screens.BrowserScreen
 import com.yang.multiaccountswitcher.ui.screens.SettingsScreen
 import com.yang.multiaccountswitcher.ui.screens.UnsupportedScreen
+import com.yang.multiaccountswitcher.ui.theme.MultiAccountTheme
 import com.yang.multiaccountswitcher.web.ProfileManager
 
 object AppInfo {
@@ -86,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 vm.dismissMessage()
             }
 
-            MaterialTheme {
+            MultiAccountTheme {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                 ) { innerPadding ->
@@ -109,8 +110,11 @@ class MainActivity : ComponentActivity() {
                         state.showSettings -> {
                             SettingsScreen(
                                 currentGlobalStartUrl = state.settings.globalStartUrl,
+                                savedStartUrls = state.settings.savedStartUrls,
                                 onBack = vm::closeSettings,
                                 onSaveGlobalStartUrl = vm::updateGlobalStartUrl,
+                                onAddSavedStartUrl = vm::addSavedStartUrl,
+                                onRemoveSavedStartUrl = vm::removeSavedStartUrl,
                                 modifier = Modifier.padding(innerPadding),
                             )
                         }
@@ -119,9 +123,12 @@ class MainActivity : ComponentActivity() {
                             val account = state.activeAccount!!
                             BrowserScreen(
                                 account = account,
+                                allAccounts = state.settings.accounts,
+                                warmAccountIds = state.warmAccountIds,
                                 startUrl = vm.effectiveStartUrl(account),
                                 profileManager = vm.profileManager,
                                 webViewPool = vm.webViewPool,
+                                onSwitchAccount = vm::openAccount,
                                 onBackToList = vm::backToList,
                                 onOpenSettings = vm::openSettings,
                                 onUpdateLastUrl = { url -> vm.updateLastUrl(account.id, url) },
@@ -136,11 +143,14 @@ class MainActivity : ComponentActivity() {
                         else -> {
                             AccountListScreen(
                                 settings = state.settings,
+                                warmAccountIds = state.warmAccountIds,
                                 onOpenAccount = vm::openAccount,
                                 onOpenSettings = vm::openSettings,
                                 onMoveUp = vm::moveAccountUp,
                                 onMoveDown = vm::moveAccountDown,
                                 onEditAccount = vm::renameAndEditAccount,
+                                onAddAccount = vm::addAccount,
+                                onDeleteAccount = vm::deleteAccount,
                                 modifier = Modifier.padding(innerPadding),
                             )
                         }
