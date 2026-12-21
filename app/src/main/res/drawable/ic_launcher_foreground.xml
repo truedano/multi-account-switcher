@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back stacked account card (subtle translucent white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M43,27 H73 A7,7 0 0 1 80,34 V58 A7,7 0 0 1 73,65 H43 A7,7 0 0 1 36,58 V34 A7,7 0 0 1 43,27 Z" />
+
+    <!-- Middle stacked account card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.72"
+        android:pathData="M35,34 H66 A7,7 0 0 1 73,41 V65 A7,7 0 0 1 66,72 H35 A7,7 0 0 1 28,65 V41 A7,7 0 0 1 35,34 Z" />
+
+    <!-- Front primary account card (crisp white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,42 H62 A7,7 0 0 1 69,49 V73 A7,7 0 0 1 62,80 H34 A7,7 0 0 1 27,73 V49 A7,7 0 0 1 34,42 Z" />
+
+    <!-- Minimal user head inside front card -->
+    <path
+        android:fillColor="#1D63DC"
+        android:pathData="M48,50 A6,6 0 1 1 48,62 A6,6 0 1 1 48,50 Z" />
+
+    <!-- Minimal user shoulders inside front card -->
+    <path
+        android:fillColor="#1D63DC"
+        android:pathData="M37,74 C37,67.5 41.8,64 48,64 C54.2,64 59,67.5 59,74 Z" />
+
+    <!-- Cached / instant-switch emerald dot badge with white ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M69,42 A8.5,8.5 0 1 1 69,59 A8.5,8.5 0 1 1 69,42 Z" />
+    <path
+        android:fillColor="#2E9E5B"
+        android:pathData="M69,45 A5.5,5.5 0 1 1 69,56 A5.5,5.5 0 1 1 69,45 Z" />
+</vector>
