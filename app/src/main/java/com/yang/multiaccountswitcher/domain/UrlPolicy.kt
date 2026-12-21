@@ -21,7 +21,7 @@ sealed interface UrlAction {
 
 object UrlPolicy {
     private val inAppSchemes = setOf("http", "https")
-    private val blockedSchemes = setOf("javascript", "data", "file", "content", "about", "blob")
+    private val blockedSchemes = setOf("javascript", "data", "file", "content", "about")
     private val fallbackRegex = Regex("""S\.browser_fallback_url=([^;]+)""")
     private val filenameStarRegex = Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE)
     private val filenameRegex = Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
@@ -45,6 +45,14 @@ object UrlPolicy {
         }
 
         return when {
+            scheme == "blob" -> {
+                val inner = trimmed.substringAfter(':', "")
+                if (isPersistableLastUrl(inner)) {
+                    UrlAction.OpenInApp(trimmed)
+                } else {
+                    UrlAction.Block(UrlBlockReason.UnsafeScheme(scheme))
+                }
+            }
             scheme in blockedSchemes -> UrlAction.Block(UrlBlockReason.UnsafeScheme(scheme))
             scheme == "intent" -> UrlAction.OpenIntentUri(trimmed)
             scheme in inAppSchemes -> {

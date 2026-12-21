@@ -49,6 +49,17 @@ class UrlPolicyTest {
         assertTrue(UrlPolicy.classify("data:text/html,<h1>hi</h1>") is UrlAction.Block)
         assertTrue(UrlPolicy.classify("file:///etc/passwd") is UrlAction.Block)
         assertTrue(UrlPolicy.classify("content://com.example/secret") is UrlAction.Block)
+        assertTrue(UrlPolicy.classify("blob:file:///etc/passwd") is UrlAction.Block)
+        assertTrue(UrlPolicy.classify("blob:null/abc") is UrlAction.Block)
+    }
+
+    @Test
+    fun blobWithHttpOrigin_opensInAppButIsNotPersistable() {
+        val blobHttps = "blob:https://muse.ai/550e8400-e29b-41d4-a716-446655440000"
+        val blobHttp = "blob:http://127.0.0.1:8080/1234"
+        assertEquals(UrlAction.OpenInApp(blobHttps), UrlPolicy.classify(blobHttps))
+        assertEquals(UrlAction.OpenInApp(blobHttp), UrlPolicy.classify(blobHttp))
+        assertFalse(UrlPolicy.isPersistableLastUrl(blobHttps))
     }
 
     @Test
