@@ -97,8 +97,11 @@ import com.yang.multiaccountswitcher.web.ExternalLinkHandler
 import com.yang.multiaccountswitcher.web.ExternalOpenFailure
 import com.yang.multiaccountswitcher.web.ExternalOpenResult
 import com.yang.multiaccountswitcher.web.ProfileManager
+import com.yang.multiaccountswitcher.web.SavedDownload
 import com.yang.multiaccountswitcher.web.WebViewFactory
 import com.yang.multiaccountswitcher.web.WebViewPool
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +117,8 @@ fun BrowserScreen(
     onOpenSettings: () -> Unit,
     onUpdateLastUrl: (String) -> Unit,
     onClearAccountData: (activeWebView: WebView?, onCompleted: () -> Unit) -> Unit,
+    onDownloadEnqueued: (Long) -> Unit,
+    onMessageWithAction: (UiText, UiText, () -> Unit) -> Unit,
     onMessage: (UiText) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,8 +136,21 @@ fun BrowserScreen(
     var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var pendingWebPermission by remember { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
-    val blobDownloadToken = remember(account.id) { java.util.concurrent.atomic.AtomicReference<Pair<String, String?>?>(null) }
+    var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val pendingBlobDownloads = remember(account.id) { ConcurrentHashMap<String, Pair<String, String?>>() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingDownloadAction
+        pendingDownloadAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            onMessage(UiText.Resource(R.string.browser_download_permission_denied))
+        }
+    }
 
     val webPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -198,12 +216,16 @@ fun BrowserScreen(
             pendingFileCallback = null
             pendingWebPermission?.first?.deny()
             pendingWebPermission = null
+            pendingDownloadAction = null
+            pendingBlobDownloads.clear()
             profileManager.flushCookies(account.id)
             val urlNow = webViewRef?.url
             if (UrlPolicy.isPersistableLastUrl(urlNow)) {
                 onUpdateLastUrl(urlNow.orEmpty())
             }
             webViewRef?.let { webView ->
+                webView.setDownloadListener(null)
+                webView.removeJavascriptInterface(BLOB_BRIDGE_NAME)
                 webView.webChromeClient = null
                 webView.webViewClient = WebViewClient()
                 webViewPool.pause(account.id)
@@ -360,28 +382,200 @@ fun BrowserScreen(
                                 webViewPool.put(account.id, it)
                             }
                             (webView.parent as? ViewGroup)?.removeView(webView)
+                            fun notifySavedDownload(saved: SavedDownload) {
+                                onMessageWithAction(
+                                    UiText.Resource(R.string.browser_download_completed, saved.filename),
+                                    UiText.Resource(R.string.browser_download_open),
+                                ) {
+                                    if (!DownloadHelper.openDownloadedFile(ctx, saved.uri, saved.mimeType, saved.filename)) {
+                                        onMessage(UiText.Resource(R.string.browser_download_open_failed))
+                                    }
+                                }
+                            }
+
+                            fun startDownloadWithPermission(action: () -> Unit) {
+                                if (DownloadHelper.hasLegacyStoragePermission(ctx)) {
+                                    action()
+                                } else {
+                                    pendingDownloadAction = action
+                                    storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                }
+                            }
+
+                            fun handleDownload(
+                                targetView: WebView,
+                                url: String,
+                                userAgent: String?,
+                                contentDisposition: String?,
+                                mimeType: String?,
+                            ) {
+                                startDownloadWithPermission {
+                                    val lower = url.trim().lowercase()
+                                    if (lower.startsWith("data:")) {
+                                        val suggestedName = DownloadHelper.guessFilename(url, contentDisposition, mimeType)
+                                        val result = DownloadHelper.saveDataUrlToDownloads(
+                                            context = ctx,
+                                            dataUrl = url,
+                                            suggestedFilename = suggestedName,
+                                            fallbackMimeType = mimeType,
+                                        )
+                                        result.onSuccess { saved ->
+                                            notifySavedDownload(saved)
+                                        }.onFailure { err ->
+                                            val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                            onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                        }
+                                        return@startDownloadWithPermission
+                                    }
+                                    if (lower.startsWith("blob:")) {
+                                        val filename = DownloadHelper.guessFilename(url, contentDisposition, mimeType)
+                                        val requestId = UUID.randomUUID().toString()
+                                        pendingBlobDownloads[requestId] = filename to mimeType
+                                        onMessage(UiText.Resource(R.string.browser_download_saving, filename))
+                                        val escapedUrl = org.json.JSONObject.quote(url)
+                                        val escapedId = org.json.JSONObject.quote(requestId)
+                                        val maxBytes = DownloadHelper.MAX_INLINE_BYTES
+                                        val script = """
+                                            (function() {
+                                              var bridge = window.$BLOB_BRIDGE_NAME;
+                                              if (!bridge) return;
+                                              var url = $escapedUrl;
+                                              var requestId = $escapedId;
+                                              var maxBytes = $maxBytes;
+                                              var blobMap = window.__masBlobCache;
+                                              var nameMap = window.__masBlobNames;
+                                              var cachedName = nameMap ? (nameMap.get(url) || '') : '';
+
+                                              function sendBlob(b) {
+                                                if (!b) {
+                                                  bridge.onBlobError(requestId, 'empty');
+                                                  return;
+                                                }
+                                                if (b.size > maxBytes) {
+                                                  bridge.onBlobError(requestId, 'too_large');
+                                                  return;
+                                                }
+                                                var reader = new FileReader();
+                                                reader.onloadend = function() {
+                                                  if (reader.result) {
+                                                    bridge.saveBlobData(requestId, String(reader.result), cachedName, b.type || '');
+                                                  } else {
+                                                    bridge.onBlobError(requestId, 'empty');
+                                                  }
+                                                };
+                                                reader.onerror = function() {
+                                                  bridge.onBlobError(requestId, 'read_error');
+                                                };
+                                                reader.readAsDataURL(b);
+                                              }
+
+                                              var cached = blobMap ? blobMap.get(url) : null;
+                                              if (cached) {
+                                                sendBlob(cached);
+                                                return;
+                                              }
+
+                                              function tryFetch() {
+                                                fetch(url)
+                                                  .then(function(r) {
+                                                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                                                    return r.blob();
+                                                  })
+                                                  .then(sendBlob)
+                                                  .catch(function(err) {
+                                                    var msg = (err && err.message) ? String(err.message) : 'fetch_error';
+                                                    bridge.onBlobError(requestId, msg);
+                                                  });
+                                              }
+
+                                              try {
+                                                var xhr = new XMLHttpRequest();
+                                                xhr.open('GET', url, true);
+                                                xhr.responseType = 'blob';
+                                                xhr.onload = function() {
+                                                  if ((xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response) {
+                                                    sendBlob(xhr.response);
+                                                  } else {
+                                                    tryFetch();
+                                                  }
+                                                };
+                                                xhr.onerror = tryFetch;
+                                                xhr.send();
+                                              } catch (_) {
+                                                tryFetch();
+                                              }
+                                            })();
+                                        """.trimIndent()
+                                        targetView.evaluateJavascript(script, null)
+                                        return@startDownloadWithPermission
+                                    }
+
+                                    val result = DownloadHelper.enqueue(
+                                        context = ctx,
+                                        accountId = account.id,
+                                        profileManager = profileManager,
+                                        url = url,
+                                        userAgent = userAgent,
+                                        contentDisposition = contentDisposition,
+                                        mimeType = mimeType,
+                                        referer = targetView.url ?: webView.url,
+                                    )
+                                    result.onSuccess { enqueued ->
+                                        onDownloadEnqueued(enqueued.downloadId)
+                                        onMessage(UiText.Resource(R.string.browser_download_started, enqueued.filename))
+                                    }.onFailure { err ->
+                                        val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                        onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                    }
+                                }
+                            }
+
                             @SuppressLint("JavascriptInterface")
                             fun attachBlobBridge() {
                                 webView.removeJavascriptInterface(BLOB_BRIDGE_NAME)
                                 webView.addJavascriptInterface(
                                     object {
                                         @JavascriptInterface
-                                        fun saveBlobData(dataUrl: String) {
-                                            val pending = blobDownloadToken.getAndSet(null) ?: return
-                                            val (filename, mimeType) = pending
+                                        fun saveBlobData(
+                                            requestId: String,
+                                            dataUrl: String,
+                                            suggestedName: String?,
+                                            detectedMime: String?,
+                                        ) {
+                                            val pending = pendingBlobDownloads.remove(requestId) ?: return
+                                            val (fallbackName, fallbackMime) = pending
+                                            val finalName = suggestedName?.takeIf { it.isNotBlank() } ?: fallbackName
+                                            val finalMime = detectedMime?.takeIf { it.isNotBlank() } ?: fallbackMime
                                             val result = DownloadHelper.saveDataUrlToDownloads(
                                                 context = ctx,
                                                 dataUrl = dataUrl,
-                                                suggestedFilename = filename,
-                                                fallbackMimeType = mimeType,
+                                                suggestedFilename = finalName,
+                                                fallbackMimeType = finalMime,
                                             )
                                             mainHandler.post {
-                                                result.onSuccess { savedName ->
-                                                    onMessage(UiText.Resource(R.string.browser_download_started, savedName))
+                                                result.onSuccess { saved ->
+                                                    notifySavedDownload(saved)
                                                 }.onFailure { err ->
                                                     val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
+                                            }
+                                        }
+
+                                        @JavascriptInterface
+                                        fun onBlobError(requestId: String, reason: String?) {
+                                            pendingBlobDownloads.remove(requestId) ?: return
+                                            mainHandler.post {
+                                                val detail = if (reason == "too_large") {
+                                                    ctx.getString(
+                                                        R.string.browser_download_too_large,
+                                                        DownloadHelper.MAX_INLINE_MB,
+                                                    )
+                                                } else {
+                                                    reason?.takeIf { it.isNotBlank() }
+                                                        ?: ctx.getString(R.string.download_error_unknown)
+                                                }
+                                                onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                             }
                                         }
                                     },
@@ -406,6 +600,7 @@ fun BrowserScreen(
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
+                                    view?.evaluateJavascript(WebViewFactory.BLOB_INTERCEPTOR_SCRIPT, null)
                                     if (!url.isNullOrBlank()) {
                                         currentUrl = url
                                         if (UrlPolicy.isPersistableLastUrl(url)) {
@@ -505,7 +700,18 @@ fun BrowserScreen(
                                 ): Boolean {
                                     val transport = resultMsg?.obj as? WebView.WebViewTransport
                                         ?: return false
-                                    val tempWebView = WebView(ctx).apply {
+                                    val tempWebView = WebViewFactory.create(ctx, account.id, profileManager).apply {
+                                        setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                                            handleDownload(
+                                                targetView = view ?: this,
+                                                url = url,
+                                                userAgent = userAgent,
+                                                contentDisposition = contentDisposition,
+                                                mimeType = mimeType,
+                                            )
+                                            setDownloadListener(null)
+                                            destroy()
+                                        }
                                         webViewClient = object : WebViewClient() {
                                             override fun shouldOverrideUrlLoading(
                                                 popupView: WebView?,
@@ -524,6 +730,7 @@ fun BrowserScreen(
                                                         view?.loadUrl(url)
                                                     }
                                                 }
+                                                popupView?.setDownloadListener(null)
                                                 popupView?.destroy()
                                                 return true
                                             }
@@ -536,63 +743,13 @@ fun BrowserScreen(
                             }
 
                             webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                val lower = url.trim().lowercase()
-                                if (lower.startsWith("data:")) {
-                                    val filename = UrlPolicy.guessDownloadFilename(url, contentDisposition, mimeType)
-                                    val result = DownloadHelper.saveDataUrlToDownloads(
-                                        context = ctx,
-                                        dataUrl = url,
-                                        suggestedFilename = filename,
-                                        fallbackMimeType = mimeType,
-                                    )
-                                    result.onSuccess { savedName ->
-                                        onMessage(UiText.Resource(R.string.browser_download_started, savedName))
-                                    }.onFailure { err ->
-                                        val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
-                                        onMessage(UiText.Resource(R.string.browser_download_failed, detail))
-                                    }
-                                    return@setDownloadListener
-                                }
-                                if (lower.startsWith("blob:")) {
-                                    val filename = UrlPolicy.guessDownloadFilename(url, contentDisposition, mimeType)
-                                    blobDownloadToken.set(filename to mimeType)
-                                    val escapedUrl = org.json.JSONObject.quote(url)
-                                    val script = """
-                                        (function() {
-                                          fetch($escapedUrl)
-                                            .then(function(r) { return r.blob(); })
-                                            .then(function(b) {
-                                              var reader = new FileReader();
-                                              reader.onloadend = function() {
-                                                if (reader.result) {
-                                                  window.$BLOB_BRIDGE_NAME.saveBlobData(String(reader.result));
-                                                }
-                                              };
-                                              reader.readAsDataURL(b);
-                                            })
-                                            .catch(function() {});
-                                        })();
-                                    """.trimIndent()
-                                    webView.evaluateJavascript(script, null)
-                                    return@setDownloadListener
-                                }
-
-                                val result = DownloadHelper.enqueue(
-                                    context = ctx,
-                                    accountId = account.id,
-                                    profileManager = profileManager,
+                                handleDownload(
+                                    targetView = webView,
                                     url = url,
                                     userAgent = userAgent,
                                     contentDisposition = contentDisposition,
                                     mimeType = mimeType,
-                                    referer = webView.url,
                                 )
-                                result.onSuccess { filename ->
-                                    onMessage(UiText.Resource(R.string.browser_download_started, filename))
-                                }.onFailure { err ->
-                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
-                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
-                                }
                             }
 
                             webViewRef = webView

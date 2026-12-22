@@ -60,8 +60,18 @@
     <string name="browser_file_chooser_error">無法開啟檔案選擇器</string>
     <string name="browser_file_chooser_not_found">找不到可用的檔案選擇器</string>
     <string name="browser_download_started">已加入系統下載：%1$s</string>
+    <string name="browser_download_saving">正在儲存：%1$s</string>
+    <string name="browser_download_completed">下載完成：%1$s</string>
+    <string name="browser_download_open">開啟</string>
+    <string name="browser_download_open_failed">無法開啟檔案，請至「下載」資料夾查看</string>
     <string name="browser_download_failed">下載失敗：%1$s</string>
     <string name="browser_download_unsupported">不支援此下載方式</string>
+    <string name="browser_download_permission_denied">需要儲存權限才能下載檔案</string>
+    <string name="browser_download_too_large">檔案過大（超過 %1$d MB），無法在頁面內直接儲存</string>
+    <string name="download_error_insufficient_space">儲存空間不足</string>
+    <string name="download_error_network">網路錯誤或連線中斷</string>
+    <string name="download_error_http">伺服器錯誤 (HTTP %1$d)</string>
+    <string name="download_error_unknown">未知錯誤</string>
     <string name="browser_blocked_link">已阻擋連結：%1$s</string>
 
     <!-- Settings -->

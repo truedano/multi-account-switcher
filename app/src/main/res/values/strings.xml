@@ -60,8 +60,18 @@
     <string name="browser_file_chooser_error">Unable to open file picker</string>
     <string name="browser_file_chooser_not_found">No available file picker found</string>
     <string name="browser_download_started">Added to system downloads: %1$s</string>
+    <string name="browser_download_saving">Saving: %1$s</string>
+    <string name="browser_download_completed">Download complete: %1$s</string>
+    <string name="browser_download_open">Open</string>
+    <string name="browser_download_open_failed">Unable to open file. Check your Downloads folder.</string>
     <string name="browser_download_failed">Download failed: %1$s</string>
     <string name="browser_download_unsupported">This download method is not supported</string>
+    <string name="browser_download_permission_denied">Storage permission is required to download files</string>
+    <string name="browser_download_too_large">File is too large (over %1$d MB) to save inline</string>
+    <string name="download_error_insufficient_space">Not enough storage space</string>
+    <string name="download_error_network">Network error or connection lost</string>
+    <string name="download_error_http">Server error (HTTP %1$d)</string>
+    <string name="download_error_unknown">Unknown error</string>
     <string name="browser_blocked_link">Blocked link: %1$s</string>
 
     <!-- Settings -->

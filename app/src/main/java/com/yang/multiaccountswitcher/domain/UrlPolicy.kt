@@ -100,24 +100,36 @@ object UrlPolicy {
         url: String,
         contentDisposition: String?,
         mimeType: String?,
+        extensionProvider: (String) -> String? = ::defaultExtensionForMimeType,
     ): String {
         val fromDisposition = contentDisposition?.let { header ->
             filenameStarRegex.find(header)?.groupValues?.getOrNull(1)?.let { encoded ->
                 runCatching {
-                    URLDecoder.decode(encoded.trim(), StandardCharsets.UTF_8.name())
+                    URLDecoder.decode(encoded.trim().trim('"'), StandardCharsets.UTF_8.name())
                 }.getOrNull()
             } ?: filenameRegex.find(header)?.groupValues?.getOrNull(1)?.trim()
         }
 
-        val fromUrl = runCatching {
-            URI(url).path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { raw ->
-                URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
-            }
-        }.getOrNull()
+        val trimmedUrl = url.trim()
+        val isDataUrl = trimmedUrl.startsWith("data:", ignoreCase = true)
+        val urlForPath = if (trimmedUrl.startsWith("blob:", ignoreCase = true)) {
+            trimmedUrl.substringAfter(':', "")
+        } else {
+            trimmedUrl
+        }
+        val fromUrl = if (isDataUrl) {
+            null
+        } else {
+            runCatching {
+                URI(urlForPath).path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { raw ->
+                    URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
+                }
+            }.getOrNull()
+        }
 
         val rawName = fromDisposition?.takeIf { it.isNotBlank() }
             ?: fromUrl
-            ?: return "download"
+            ?: "download"
 
         val sanitized = rawName
             .substringAfterLast('/')
@@ -125,7 +137,43 @@ object UrlPolicy {
             .replace(Regex("""[<>:"|?*\u0000-\u001F]"""), "_")
             .trim()
             .trim('.')
+            .ifEmpty { "download" }
 
-        return sanitized.ifEmpty { "download" }
+        val effectiveMime = mimeType?.substringBefore(';')?.trim()?.lowercase()
+        val hasExtension = sanitized.substringAfterLast('.', "").let { ext ->
+            sanitized.contains('.') && ext.isNotEmpty() && ext.length <= 10 && ext.all { it.isLetterOrDigit() }
+        }
+        if (hasExtension || effectiveMime.isNullOrBlank() || effectiveMime == "application/octet-stream") {
+            return sanitized
+        }
+
+        val ext = extensionProvider(effectiveMime)
+            ?.trim()
+            ?.trimStart('.')
+            ?.takeIf { it.isNotEmpty() }
+            ?: return sanitized
+
+        return "$sanitized.$ext"
+    }
+
+    private fun defaultExtensionForMimeType(mimeType: String): String? = when (mimeType.lowercase()) {
+        "application/pdf" -> "pdf"
+        "application/json" -> "json"
+        "application/zip" -> "zip"
+        "application/x-zip-compressed" -> "zip"
+        "application/vnd.android.package-archive" -> "apk"
+        "text/plain" -> "txt"
+        "text/csv" -> "csv"
+        "text/html" -> "html"
+        "image/png" -> "png"
+        "image/jpeg" -> "jpg"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/svg+xml" -> "svg"
+        "audio/mpeg" -> "mp3"
+        "audio/wav" -> "wav"
+        "video/mp4" -> "mp4"
+        "video/webm" -> "webm"
+        else -> null
     }
 }

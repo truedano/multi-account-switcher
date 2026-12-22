@@ -130,4 +130,48 @@ class UrlPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun guessDownloadFilename_appendsExtensionFromMimeTypeWhenMissing() {
+        assertEquals(
+            "download.pdf",
+            UrlPolicy.guessDownloadFilename(
+                url = "data:application/pdf;base64,JVBERi0xLjQK",
+                contentDisposition = null,
+                mimeType = "application/pdf",
+            ),
+        )
+        assertEquals(
+            "550e8400-e29b-41d4-a716-446655440000.png",
+            UrlPolicy.guessDownloadFilename(
+                url = "blob:https://example.com/550e8400-e29b-41d4-a716-446655440000",
+                contentDisposition = null,
+                mimeType = "image/png",
+            ),
+        )
+        assertEquals(
+            "export.csv",
+            UrlPolicy.guessDownloadFilename(
+                url = "https://example.com/api/export?id=99",
+                contentDisposition = null,
+                mimeType = "text/csv; charset=utf-8",
+            ),
+        )
+        assertEquals(
+            "download",
+            UrlPolicy.guessDownloadFilename(
+                url = "data:application/octet-stream;base64,AA==",
+                contentDisposition = null,
+                mimeType = "application/octet-stream",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            UrlPolicy.guessDownloadFilename(
+                url = "https://example.com/report.pdf",
+                contentDisposition = null,
+                mimeType = "application/pdf",
+            ),
+        )
+    }
 }

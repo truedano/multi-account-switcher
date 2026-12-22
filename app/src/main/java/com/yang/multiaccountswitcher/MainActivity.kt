@@ -1,10 +1,15 @@
 package com.yang.multiaccountswitcher
 
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,8 +18,11 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +40,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yang.multiaccountswitcher.data.DataStoreAccountRepository
 import com.yang.multiaccountswitcher.ui.AppViewModel
+import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.components.AppUpdateDialog
 import com.yang.multiaccountswitcher.ui.screens.AccountListScreen
 import com.yang.multiaccountswitcher.ui.screens.BrowserScreen
@@ -40,6 +49,8 @@ import com.yang.multiaccountswitcher.ui.screens.UnsupportedScreen
 import com.yang.multiaccountswitcher.ui.theme.MultiAccountTheme
 import com.yang.multiaccountswitcher.updater.AppUpdateManager
 import com.yang.multiaccountswitcher.updater.UpdateUiState
+import com.yang.multiaccountswitcher.web.DownloadHelper
+import com.yang.multiaccountswitcher.web.DownloadStatusResult
 import com.yang.multiaccountswitcher.web.ProfileManager
 import kotlinx.coroutines.launch
 
@@ -102,10 +113,65 @@ class MainActivity : AppCompatActivity() {
                 updateManager.checkForUpdates(isManual = false)
             }
 
-            LaunchedEffect(state.message) {
+            DisposableEffect(context, vm) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: Intent?) {
+                        if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+                        val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                        if (downloadId <= 0L || !vm.consumeTrackedDownload(downloadId)) return
+                        when (val status = DownloadHelper.queryCompletedDownload(context, downloadId)) {
+                            is DownloadStatusResult.Success -> {
+                                val fileUri = status.uri
+                                if (fileUri != null) {
+                                    vm.showMessageWithAction(
+                                        msg = UiText.Resource(R.string.browser_download_completed, status.filename),
+                                        actionLabel = UiText.Resource(R.string.browser_download_open),
+                                        onAction = {
+                                            if (!DownloadHelper.openDownloadedFile(context, fileUri, status.mimeType, status.filename)) {
+                                                vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    vm.showMessage(UiText.Resource(R.string.browser_download_completed, status.filename))
+                                }
+                            }
+                            is DownloadStatusResult.Failed -> {
+                                vm.showMessage(
+                                    UiText.Resource(
+                                        R.string.browser_download_failed,
+                                        "${status.filename} (${status.reason})",
+                                    ),
+                                )
+                            }
+                            null -> Unit
+                        }
+                    }
+                }
+                ContextCompat.registerReceiver(
+                    context,
+                    receiver,
+                    IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+                onDispose {
+                    runCatching { context.unregisterReceiver(receiver) }
+                }
+            }
+
+            LaunchedEffect(state.message, state.messageAction) {
                 val msg = state.message ?: return@LaunchedEffect
-                snackbarHostState.showSnackbar(msg.asString(context))
+                val action = state.messageAction
+                val result = snackbarHostState.showSnackbar(
+                    message = msg.asString(context),
+                    actionLabel = action?.label?.asString(context),
+                    duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                val onAction = action?.onAction
                 vm.dismissMessage()
+                if (result == SnackbarResult.ActionPerformed && onAction != null) {
+                    scope.launch { onAction() }
+                }
             }
 
             MultiAccountTheme {
@@ -167,6 +233,8 @@ class MainActivity : AppCompatActivity() {
                                 onClearAccountData = { activeWebView, onCompleted ->
                                     vm.clearAccountData(account.id, activeWebView, onCompleted)
                                 },
+                                onDownloadEnqueued = vm::trackDownload,
+                                onMessageWithAction = vm::showMessageWithAction,
                                 onMessage = vm::showMessage,
                             )
                         }

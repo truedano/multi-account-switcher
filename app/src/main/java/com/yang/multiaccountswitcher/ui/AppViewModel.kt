@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class MessageAction(
+    val label: UiText,
+    val onAction: () -> Unit,
+)
+
 data class AppUiState(
     val isLoading: Boolean = true,
     val isMultiProfileSupported: Boolean = true,
@@ -27,6 +32,7 @@ data class AppUiState(
     val warmAccountIds: Set<String> = emptySet(),
     val showSettings: Boolean = false,
     val message: UiText? = null,
+    val messageAction: MessageAction? = null,
 ) {
     val activeAccount: Account?
         get() = activeAccountId?.let { id -> settings.accounts.firstOrNull { it.id == id } }
@@ -39,6 +45,15 @@ class AppViewModel(
 ) : ViewModel() {
 
     val webViewPool = WebViewPool(profileManager = profileManager)
+    private val trackedDownloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    fun trackDownload(downloadId: Long) {
+        trackedDownloadIds.add(downloadId)
+    }
+
+    fun consumeTrackedDownload(downloadId: Long): Boolean {
+        return trackedDownloadIds.remove(downloadId)
+    }
 
     private val _uiState = MutableStateFlow(
         AppUiState(
@@ -261,7 +276,16 @@ class AppViewModel(
     }
 
     fun showMessage(msg: UiText) {
-        _uiState.update { it.copy(message = msg) }
+        _uiState.update { it.copy(message = msg, messageAction = null) }
+    }
+
+    fun showMessageWithAction(msg: UiText, actionLabel: UiText, onAction: () -> Unit) {
+        _uiState.update {
+            it.copy(
+                message = msg,
+                messageAction = MessageAction(label = actionLabel, onAction = onAction),
+            )
+        }
     }
 
     fun showMessage(msg: String) {
@@ -269,7 +293,7 @@ class AppViewModel(
     }
 
     fun dismissMessage() {
-        _uiState.update { it.copy(message = null) }
+        _uiState.update { it.copy(message = null, messageAction = null) }
     }
 
     private fun Throwable?.toStartUrlUiText(): UiText = when ((this as? InvalidStartUrlException)?.error) {
