@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.0` — 新增瀏覽頁電腦版網頁／外部瀏覽器開啟、帳號搜尋、帳號備註、可調秒切快取上限（2–5）、生物辨識／裝置鎖，並修復更新器重導與進度條顯示。 / Add desktop site & open-in-browser, account search, notes, configurable cached tab limit (2–5), biometric/device lock, and updater redirect/indeterminate progress fixes.
+> **最新版本 / Latest Release**: `v1.1.1` — 首頁標題改為紫黃漸層配色。 / Update the home screen title to a purple-to-yellow gradient.
 
 ---
 
