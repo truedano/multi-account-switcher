@@ -3,6 +3,7 @@ package com.yang.multiaccountswitcher.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.biometric.BiometricManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -86,6 +88,10 @@ fun SettingsScreen(
     onRemoveSavedStartUrl: (String) -> Unit = {},
     onExportSettingsJson: () -> String = { "" },
     onImportSettings: (AccountBackupData) -> Unit = {},
+    maxCachedWebViews: Int = 3,
+    onMaxCachedWebViewsChange: (Int) -> Unit = {},
+    appLockEnabled: Boolean = false,
+    onAppLockEnabledChange: (Boolean) -> Unit = {},
     onMessage: (UiText) -> Unit = {},
     isCheckingUpdate: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
@@ -402,6 +408,92 @@ fun SettingsScreen(
                                     Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.settings_url_remove_cd, url),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "performance_security_section") {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_advanced_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_cache_limit_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_cache_limit_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(2, 3, 4, 5).forEach { count ->
+                                        LanguageChip(
+                                            label = count.toString(),
+                                            selected = maxCachedWebViews == count,
+                                            onClick = { onMaxCachedWebViewsChange(count) },
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_app_lock_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_app_lock_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = appLockEnabled,
+                                    onCheckedChange = { enable ->
+                                        if (!enable) {
+                                            onAppLockEnabledChange(false)
+                                            return@Switch
+                                        }
+                                        val authStatus = BiometricManager.from(context).canAuthenticate(
+                                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                                BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                                        )
+                                        if (authStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+                                            onAppLockEnabledChange(true)
+                                        } else {
+                                            onMessage(UiText.Resource(R.string.settings_app_lock_unavailable))
+                                        }
+                                    },
                                 )
                             }
                         }

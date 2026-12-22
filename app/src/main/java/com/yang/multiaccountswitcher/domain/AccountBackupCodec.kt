@@ -9,6 +9,7 @@ data class BackupAccountEntry(
     val displayName: String,
     val startUrl: String? = null,
     val group: String? = null,
+    val note: String? = null,
 )
 
 data class AccountBackupData(
@@ -49,6 +50,7 @@ object AccountBackupCodec {
             obj.put("displayName", account.displayName)
             obj.put("group", account.group ?: JSONObject.NULL)
             obj.put("startUrl", account.startUrl ?: JSONObject.NULL)
+            obj.put("note", account.note ?: JSONObject.NULL)
             obj.put("sortOrder", account.sortOrder)
             accountsArray.put(obj)
         }
@@ -106,12 +108,14 @@ object AccountBackupCodec {
                     StartUrlNormalizer.normalize(raw).getOrNull()
                 }
                 val group = obj.optStringOrNull("group")?.trim()?.takeIf { it.isNotEmpty() }
+                val note = obj.optStringOrNull("note")?.trim()?.takeIf { it.isNotEmpty() }
                 val sortOrder = obj.optInt("sortOrder", i)
                 parsedAccounts.add(
                     sortOrder to BackupAccountEntry(
                         displayName = displayName,
                         startUrl = startUrl,
                         group = group,
+                        note = note,
                     ),
                 )
             }
@@ -143,6 +147,7 @@ object AccountBackupCodec {
                 lastUrl = null,
                 sortOrder = index,
                 group = entry.group,
+                note = entry.note,
             )
         }
 

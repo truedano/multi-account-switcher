@@ -26,9 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -62,6 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -92,8 +96,19 @@ fun AccountListScreen(
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onReorderAccounts: (List<String>) -> Unit = {},
-    onEditAccount: (accountId: String, newName: String, startUrlOverride: String?, group: String?) -> UiText?,
-    onAddAccount: (name: String?, startUrlOverride: String?, group: String?) -> UiText? = { _, _, _ -> null },
+    onEditAccount: (
+        accountId: String,
+        newName: String,
+        startUrlOverride: String?,
+        group: String?,
+        note: String?,
+    ) -> UiText?,
+    onAddAccount: (
+        name: String?,
+        startUrlOverride: String?,
+        group: String?,
+        note: String?,
+    ) -> UiText? = { _, _, _, _ -> null },
     onClearAccountData: (accountId: String) -> Unit = {},
     onDeleteAccount: (accountId: String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -103,6 +118,15 @@ fun AccountListScreen(
     var deletingAccount by remember { mutableStateOf<Account?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            searchFocusRequester.requestFocus()
+        }
+    }
 
     val availableGroups = remember(settings.accounts) {
         settings.accounts.mapNotNull { it.group?.trim()?.takeIf { g -> g.isNotEmpty() } }
@@ -110,9 +134,18 @@ fun AccountListScreen(
             .sorted()
     }
     val effectiveSelectedGroup = selectedGroup?.takeIf { it in availableGroups }
-    val filteredAccounts = remember(settings.accounts, effectiveSelectedGroup) {
-        if (effectiveSelectedGroup == null) settings.accounts
-        else settings.accounts.filter { it.group?.trim() == effectiveSelectedGroup }
+    val normalizedQuery = searchQuery.trim()
+    val filteredAccounts = remember(settings.accounts, effectiveSelectedGroup, normalizedQuery) {
+        settings.accounts.filter { account ->
+            val groupMatch = effectiveSelectedGroup == null || account.group?.trim() == effectiveSelectedGroup
+            val queryMatch = normalizedQuery.isEmpty() ||
+                account.displayName.contains(normalizedQuery, ignoreCase = true) ||
+                account.group.orEmpty().contains(normalizedQuery, ignoreCase = true) ||
+                account.startUrl.orEmpty().contains(normalizedQuery, ignoreCase = true) ||
+                account.lastUrl.orEmpty().contains(normalizedQuery, ignoreCase = true) ||
+                account.note.orEmpty().contains(normalizedQuery, ignoreCase = true)
+            groupMatch && queryMatch
+        }
     }
 
     val listState = rememberLazyListState()
@@ -217,6 +250,19 @@ fun AccountListScreen(
                 ),
                 actions = {
                     IconButton(
+                        onClick = {
+                            if (searchExpanded) {
+                                searchQuery = ""
+                            }
+                            searchExpanded = !searchExpanded
+                        },
+                    ) {
+                        Icon(
+                            if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = stringResource(R.string.account_search_cd),
+                        )
+                    }
+                    IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("settings_button"),
                     ) {
@@ -236,16 +282,46 @@ fun AccountListScreen(
             }
         },
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = draggingId == null,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (settings.globalStartUrl.isNullOrBlank()) {
+            if (searchExpanded) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.account_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.account_search_clear_cd),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .focusRequester(searchFocusRequester),
+                )
+            }
+
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = draggingId == null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (settings.globalStartUrl.isNullOrBlank()) {
                 item(key = "missing_url_banner") {
                     Card(
                         modifier = Modifier
@@ -572,6 +648,16 @@ fun AccountListScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val accountNote = account.note?.trim()
+                                    if (!accountNote.isNullOrEmpty()) {
+                                        Text(
+                                            text = accountNote,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
 
                                 Box {
@@ -621,6 +707,7 @@ fun AccountListScreen(
                 }
             }
         }
+        }
     }
 
     if (showAddDialog) {
@@ -629,8 +716,8 @@ fun AccountListScreen(
             savedStartUrls = settings.savedStartUrls,
             existingGroups = availableGroups,
             onDismiss = { showAddDialog = false },
-            onAdd = { name, url, group ->
-                val error = onAddAccount(name, url, group)
+            onAdd = { name, url, group, note ->
+                val error = onAddAccount(name, url, group, note)
                 if (error == null) showAddDialog = false
                 error
             },
@@ -643,8 +730,8 @@ fun AccountListScreen(
             savedStartUrls = settings.savedStartUrls,
             existingGroups = availableGroups,
             onDismiss = { editingAccount = null },
-            onSave = { newName, urlOverride, group ->
-                val error = onEditAccount(account.id, newName, urlOverride, group)
+            onSave = { newName, urlOverride, group, note ->
+                val error = onEditAccount(account.id, newName, urlOverride, group, note)
                 if (error == null) {
                     editingAccount = null
                 }
@@ -697,11 +784,12 @@ private fun AccountAddDialog(
     savedStartUrls: List<String>,
     existingGroups: List<String>,
     onDismiss: () -> Unit,
-    onAdd: (name: String?, urlOverride: String?, group: String?) -> UiText?,
+    onAdd: (name: String?, urlOverride: String?, group: String?, note: String?) -> UiText?,
 ) {
     var nameText by remember { mutableStateOf("") }
     var urlText by remember { mutableStateOf("") }
     var groupText by remember { mutableStateOf("") }
+    var noteText by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<UiText?>(null) }
 
     AlertDialog(
@@ -773,6 +861,15 @@ private fun AccountAddDialog(
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text(stringResource(R.string.account_dialog_note_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_note_placeholder)) },
+                    supportingText = { Text(stringResource(R.string.account_dialog_note_helper)) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (errorText != null) {
                     Text(
                         text = errorText!!.asString(),
@@ -789,6 +886,7 @@ private fun AccountAddDialog(
                         nameText.ifBlank { null },
                         urlText.ifBlank { null },
                         groupText.ifBlank { null },
+                        noteText.ifBlank { null },
                     )
                 },
             ) {
@@ -810,11 +908,12 @@ private fun AccountEditDialog(
     savedStartUrls: List<String>,
     existingGroups: List<String>,
     onDismiss: () -> Unit,
-    onSave: (name: String, urlOverride: String?, group: String?) -> UiText?,
+    onSave: (name: String, urlOverride: String?, group: String?, note: String?) -> UiText?,
 ) {
     var nameText by remember(account.id) { mutableStateOf(account.displayName) }
     var urlText by remember(account.id) { mutableStateOf(account.startUrl.orEmpty()) }
     var groupText by remember(account.id) { mutableStateOf(account.group.orEmpty()) }
+    var noteText by remember(account.id) { mutableStateOf(account.note.orEmpty()) }
     var errorText by remember(account.id) { mutableStateOf<UiText?>(null) }
 
     AlertDialog(
@@ -885,6 +984,15 @@ private fun AccountEditDialog(
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text(stringResource(R.string.account_dialog_note_label)) },
+                    placeholder = { Text(stringResource(R.string.account_dialog_note_placeholder)) },
+                    supportingText = { Text(stringResource(R.string.account_dialog_note_helper)) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (errorText != null) {
                     Text(
                         text = errorText!!.asString(),
@@ -901,6 +1009,7 @@ private fun AccountEditDialog(
                         nameText,
                         urlText.ifBlank { null },
                         groupText.ifBlank { null },
+                        noteText.ifBlank { null },
                     )
                 },
             ) {

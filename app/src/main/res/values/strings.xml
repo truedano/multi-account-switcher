@@ -16,6 +16,9 @@
     <string name="account_default_name">Account %1$d</string>
     <string name="account_list_subtitle">%1$d accounts · %2$d cached</string>
     <string name="account_add_cd">Add account</string>
+    <string name="account_search_cd">Search accounts</string>
+    <string name="account_search_placeholder">Search name, group, URL, or note</string>
+    <string name="account_search_clear_cd">Clear search</string>
     <string name="account_banner_missing_url_title">Global start URL not set</string>
     <string name="account_banner_missing_url_body">Tap here or open Settings to enter the service URL to get started.</string>
     <string name="account_filter_all">All (%1$d)</string>
@@ -35,6 +38,9 @@
     <string name="account_dialog_group_placeholder">e.g. Work, Personal, Backup</string>
     <string name="account_dialog_url_label">Custom start URL (optional)</string>
     <string name="account_dialog_url_placeholder">Leave blank to use default URL</string>
+    <string name="account_dialog_note_label">Note (optional)</string>
+    <string name="account_dialog_note_placeholder">e.g. email, renewal date, or purpose</string>
+    <string name="account_dialog_note_helper">Do not store plaintext passwords</string>
     <string name="account_dialog_delete_title">Delete account slot</string>
     <string name="account_dialog_delete_body">Delete \"%1$s\"?\n\nIts cookies, storage data, and list entry will be removed without affecting other accounts.</string>
     <string name="account_dialog_delete_confirm">Delete</string>
@@ -50,6 +56,11 @@
     <string name="browser_home_cd">Go to start URL</string>
     <string name="browser_reload_cd">Reload</string>
     <string name="browser_clear_cd">Clear this account\'s data</string>
+    <string name="browser_more_cd">More actions</string>
+    <string name="browser_menu_desktop_site">Desktop site</string>
+    <string name="browser_menu_mobile_site">Mobile site</string>
+    <string name="browser_menu_open_external">Open in external browser</string>
+    <string name="browser_open_external_invalid">Current page cannot be opened externally</string>
     <string name="browser_missing_url">Start URL not set for this account</string>
     <string name="browser_go_to_settings">Go to Settings</string>
     <string name="browser_switcher_title">Quick switch account</string>
@@ -90,6 +101,16 @@
     <string name="settings_url_set_default">Set as default</string>
     <string name="settings_url_remove_cd">Remove %1$s</string>
     <string name="settings_backup_title">Backup &amp; Restore (Settings Only)</string>
+    <string name="settings_advanced_title">Performance &amp; Security</string>
+    <string name="settings_cache_limit_title">Cached tabs limit</string>
+    <string name="settings_cache_limit_desc">Keep 2–5 recently used accounts cached for instant switching. Lower this on devices with less RAM.</string>
+    <string name="settings_app_lock_title">Biometric / device lock</string>
+    <string name="settings_app_lock_desc">Require fingerprint or screen lock when launching or returning after 3 minutes in the background.</string>
+    <string name="settings_app_lock_unavailable">Set up a screen lock or biometric in system settings first</string>
+    <string name="app_lock_screen_title">App locked</string>
+    <string name="app_lock_unlock_button">Unlock</string>
+    <string name="app_lock_prompt_title">Unlock Multi-Account Switcher</string>
+    <string name="app_lock_prompt_subtitle">Verify your identity to continue</string>
     <string name="settings_backup_description">Exports and imports only account names, groups, order, and saved URLs. No login sessions, cookies, or passwords are included.</string>
     <string name="settings_backup_export_button">Export</string>
     <string name="settings_backup_import_button">Import</string>
@@ -156,6 +177,7 @@
     <string name="update_download_now">Download update</string>
     <string name="update_later">Later</string>
     <string name="update_downloading_title">Downloading update…</string>
+    <string name="update_downloading_indeterminate">Downloading…</string>
     <string name="update_download_complete_title">Download complete</string>
     <string name="update_download_complete_body">The latest APK has been downloaded. Tap Install now to finish updating. (Allow installing from unknown sources if prompted.)</string>
     <string name="update_install_now">Install now</string>

@@ -4,12 +4,24 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
-class LruEvictionTracker(private val maxSize: Int) {
+class LruEvictionTracker(private var maxSize: Int) {
     init {
         require(maxSize >= 1) { "maxSize 必須大於等於 1" }
     }
 
     private val order = LinkedHashMap<String, Unit>(maxSize, 0.75f, true)
+
+    fun setMaxSize(newMaxSize: Int): List<String> {
+        require(newMaxSize >= 1) { "maxSize 必須大於等於 1" }
+        maxSize = newMaxSize
+        val evicted = mutableListOf<String>()
+        while (order.size > maxSize) {
+            val eldestKey = order.entries.first().key
+            order.remove(eldestKey)
+            evicted.add(eldestKey)
+        }
+        return evicted
+    }
 
     fun touch(key: String): String? {
         order[key] = Unit
@@ -84,6 +96,15 @@ class WebViewPool(
         val evictedIds = tracker.evictAllExcept(activeAccountId)
         evictedIds.forEach { id ->
             views.remove(id)?.let { destroySafely(id, it) }
+        }
+    }
+
+    fun updateMaxSize(newMaxSize: Int, activeAccountId: String? = null) {
+        val evictedIds = tracker.setMaxSize(newMaxSize)
+        evictedIds.forEach { id ->
+            if (id != activeAccountId) {
+                views.remove(id)?.let { destroySafely(id, it) }
+            }
         }
     }
 

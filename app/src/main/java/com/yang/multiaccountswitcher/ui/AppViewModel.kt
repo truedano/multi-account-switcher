@@ -69,10 +69,12 @@ class AppViewModel(
         viewModelScope.launch {
             repository.initializeIfNeeded()
             repository.settings.collect { settings ->
+                webViewPool.updateMaxSize(settings.maxCachedWebViews, _uiState.value.activeAccountId)
                 _uiState.update { state ->
                     state.copy(
                         isLoading = false,
                         settings = settings,
+                        warmAccountIds = webViewPool.cachedIds(),
                     )
                 }
             }
@@ -108,7 +110,12 @@ class AppViewModel(
         }
     }
 
-    fun addAccount(name: String?, startUrlOverride: String?, group: String? = null): UiText? {
+    fun addAccount(
+        name: String?,
+        startUrlOverride: String?,
+        group: String? = null,
+        note: String? = null,
+    ): UiText? {
         val trimmedUrl = startUrlOverride?.trim().orEmpty()
         if (trimmedUrl.isNotEmpty()) {
             val normalized = UrlPolicy.normalizeStartUrl(trimmedUrl)
@@ -117,7 +124,7 @@ class AppViewModel(
             }
         }
         viewModelScope.launch {
-            val result = repository.addAccount(name, trimmedUrl.ifEmpty { null }, group)
+            val result = repository.addAccount(name, trimmedUrl.ifEmpty { null }, group, note)
             result.onSuccess { created ->
                 showMessage(UiText.Resource(R.string.msg_account_added, created.displayName))
             }.onFailure { err ->
@@ -161,6 +168,7 @@ class AppViewModel(
         newName: String,
         startUrlOverride: String?,
         group: String? = null,
+        note: String? = null,
     ): UiText? {
         val trimmedName = newName.trim()
         if (trimmedName.isEmpty()) return UiText.Resource(R.string.error_account_name_blank)
@@ -180,6 +188,8 @@ class AppViewModel(
 
         val normalizedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
         val existingGroup = existingAccount?.group?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val existingNote = existingAccount?.note?.trim()?.takeIf { it.isNotEmpty() }
 
         viewModelScope.launch {
             repository.renameAccount(accountId, trimmedName)
@@ -188,6 +198,9 @@ class AppViewModel(
             }
             if (normalizedGroup != existingGroup) {
                 repository.updateAccountGroup(accountId, normalizedGroup)
+            }
+            if (normalizedNote != existingNote) {
+                repository.updateAccountNote(accountId, normalizedNote)
             }
             showMessage(UiText.Resource(R.string.msg_account_updated))
         }
@@ -234,6 +247,18 @@ class AppViewModel(
         viewModelScope.launch {
             repository.removeSavedStartUrl(url)
             showMessage(UiText.Resource(R.string.msg_saved_url_removed))
+        }
+    }
+
+    fun updateMaxCachedWebViews(maxSize: Int) {
+        viewModelScope.launch {
+            repository.updateMaxCachedWebViews(maxSize)
+        }
+    }
+
+    fun updateAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateAppLockEnabled(enabled)
         }
     }
 

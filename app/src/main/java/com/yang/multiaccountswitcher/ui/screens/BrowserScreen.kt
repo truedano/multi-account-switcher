@@ -45,9 +45,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -132,6 +135,9 @@ fun BrowserScreen(
     var progress by remember(account.id) { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showAccountSwitcher by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var isDesktopMode by remember(account.id) { mutableStateOf(false) }
+    var defaultUserAgent by remember(account.id) { mutableStateOf<String?>(null) }
     var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
     var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -331,8 +337,67 @@ fun BrowserScreen(
                     IconButton(onClick = { webViewRef?.reload() }) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.browser_reload_cd))
                     }
-                    IconButton(onClick = { showClearConfirm = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.browser_clear_cd))
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browser_more_cd))
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (isDesktopMode) R.string.browser_menu_mobile_site
+                                            else R.string.browser_menu_desktop_site,
+                                        ),
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    val webView = webViewRef ?: return@DropdownMenuItem
+                                    val nextDesktop = !isDesktopMode
+                                    if (defaultUserAgent == null) {
+                                        defaultUserAgent = webView.settings.userAgentString
+                                    }
+                                    webView.settings.apply {
+                                        userAgentString = if (nextDesktop) DESKTOP_USER_AGENT else defaultUserAgent
+                                        useWideViewPort = nextDesktop
+                                        loadWithOverviewMode = nextDesktop
+                                    }
+                                    isDesktopMode = nextDesktop
+                                    webView.reload()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browser_menu_open_external)) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    val targetUrl = webViewRef?.url?.takeIf { it.isNotBlank() } ?: currentUrl
+                                    if (!UrlPolicy.isPersistableLastUrl(targetUrl)) {
+                                        onMessage(UiText.Resource(R.string.browser_open_external_invalid))
+                                        return@DropdownMenuItem
+                                    }
+                                    val result = ExternalLinkHandler.openExternal(context, targetUrl)
+                                    if (result is ExternalOpenResult.Failed) {
+                                        onMessage(result.failure.toUiText())
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.browser_clear_cd),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showClearConfirm = true
+                                },
+                            )
+                        }
                     }
                 },
                 )
@@ -753,9 +818,13 @@ fun BrowserScreen(
                             }
 
                             webViewRef = webView
+                            if (defaultUserAgent == null) {
+                                defaultUserAgent = webView.settings.userAgentString
+                            }
                             if (isNewlyCreated) {
                                 webView.loadUrl(initialUrl)
                             } else {
+                                isDesktopMode = webView.settings.userAgentString == DESKTOP_USER_AGENT
                                 currentUrl = webView.url?.takeIf { it.isNotBlank() } ?: initialUrl
                                 progress = if (webView.progress in 1..99) webView.progress else 100
                             }
@@ -991,6 +1060,8 @@ fun ClearAccountDialog(
 }
 
 private const val BLOB_BRIDGE_NAME = "MasBlobDownloader"
+private const val DESKTOP_USER_AGENT =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
 private fun handleUrlAction(
     context: android.content.Context,

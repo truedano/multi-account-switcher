@@ -21,10 +21,12 @@ interface AccountRepository {
         name: String? = null,
         rawStartUrl: String? = null,
         group: String? = null,
+        note: String? = null,
     ): Result<Account>
     suspend fun deleteAccount(accountId: String): Result<Unit>
     suspend fun renameAccount(accountId: String, newName: String): Result<Unit>
     suspend fun updateAccountGroup(accountId: String, group: String?): Result<Unit>
+    suspend fun updateAccountNote(accountId: String, note: String?): Result<Unit>
     suspend fun moveAccountUp(accountId: String)
     suspend fun moveAccountDown(accountId: String)
     suspend fun reorderAccounts(orderedIds: List<String>)
@@ -35,6 +37,8 @@ interface AccountRepository {
     suspend fun updateLastUrl(accountId: String, url: String?)
     suspend fun clearAccountLastUrl(accountId: String)
     suspend fun replaceSettings(backup: AccountBackupData)
+    suspend fun updateMaxCachedWebViews(maxSize: Int)
+    suspend fun updateAppLockEnabled(enabled: Boolean)
 
     fun effectiveStartUrl(settings: AppSettings, account: Account): String? =
         account.startUrl?.takeIf { it.isNotBlank() } ?: settings.globalStartUrl
@@ -53,10 +57,15 @@ class DataStoreAccountRepository(
             rawSaved.forEach { if (it !in this) add(it) }
         }
         val accounts = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).sortedBy { it.sortOrder }
+        val maxCached = (prefs[KEY_MAX_CACHED_WEBVIEWS] ?: DEFAULT_MAX_CACHED_WEBVIEWS)
+            .coerceIn(MIN_CACHED_WEBVIEWS, MAX_CACHED_WEBVIEWS)
+        val appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false
         AppSettings(
             globalStartUrl = globalStartUrl,
             savedStartUrls = savedStartUrls,
             accounts = accounts,
+            maxCachedWebViews = maxCached,
+            appLockEnabled = appLockEnabled,
         )
     }
 
@@ -72,6 +81,7 @@ class DataStoreAccountRepository(
         name: String?,
         rawStartUrl: String?,
         group: String?,
+        note: String?,
     ): Result<Account> {
         val trimmedUrl = rawStartUrl?.trim().orEmpty()
         val normalizedUrl = if (trimmedUrl.isNotEmpty()) {
@@ -82,6 +92,7 @@ class DataStoreAccountRepository(
             null
         }
         val cleanedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanedNote = note?.trim()?.takeIf { it.isNotEmpty() }
 
         lateinit var created: Account
         dataStore.edit { prefs ->
@@ -100,6 +111,7 @@ class DataStoreAccountRepository(
                 lastUrl = null,
                 sortOrder = current.size,
                 group = cleanedGroup,
+                note = cleanedNote,
             )
             prefs[KEY_NEXT_ACCOUNT_NUM] = nextNumber + 1
             prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.normalize(current + created))
@@ -157,6 +169,27 @@ class DataStoreAccountRepository(
                 if (account.id == accountId) {
                     found = true
                     account.copy(group = cleanedGroup)
+                } else {
+                    account
+                }
+            }
+            if (found) {
+                prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(updated)
+            }
+        }
+        return if (found) Result.success(Unit)
+        else Result.failure(NoSuchElementException("Account not found: $accountId"))
+    }
+
+    override suspend fun updateAccountNote(accountId: String, note: String?): Result<Unit> {
+        val cleanedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        var found = false
+        dataStore.edit { prefs ->
+            val current = decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+            val updated = current.map { account ->
+                if (account.id == accountId) {
+                    found = true
+                    account.copy(note = cleanedNote)
                 } else {
                     account
                 }
@@ -315,6 +348,19 @@ class DataStoreAccountRepository(
         }
     }
 
+    override suspend fun updateMaxCachedWebViews(maxSize: Int) {
+        val clamped = maxSize.coerceIn(MIN_CACHED_WEBVIEWS, MAX_CACHED_WEBVIEWS)
+        dataStore.edit { prefs ->
+            prefs[KEY_MAX_CACHED_WEBVIEWS] = clamped
+        }
+    }
+
+    override suspend fun updateAppLockEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_APP_LOCK_ENABLED] = enabled
+        }
+    }
+
     private fun defaultAccounts(): List<Account> = (1..DEFAULT_ACCOUNT_COUNT).map { index ->
         Account(
             id = "acc_%02d".format(index),
@@ -335,6 +381,7 @@ class DataStoreAccountRepository(
             obj.put("lastUrl", account.lastUrl ?: JSONObject.NULL)
             obj.put("sortOrder", account.sortOrder)
             obj.put("group", account.group ?: JSONObject.NULL)
+            obj.put("note", account.note ?: JSONObject.NULL)
             array.put(obj)
         }
         return array.toString()
@@ -353,6 +400,7 @@ class DataStoreAccountRepository(
                     lastUrl = obj.optStringOrNull("lastUrl"),
                     sortOrder = obj.optInt("sortOrder", index),
                     group = obj.optStringOrNull("group"),
+                    note = obj.optStringOrNull("note"),
                 )
             }
         } catch (_: Exception) {
@@ -384,9 +432,14 @@ class DataStoreAccountRepository(
 
     companion object {
         const val DEFAULT_ACCOUNT_COUNT = 10
+        const val DEFAULT_MAX_CACHED_WEBVIEWS = 3
+        const val MIN_CACHED_WEBVIEWS = 2
+        const val MAX_CACHED_WEBVIEWS = 5
         private val KEY_GLOBAL_START_URL = stringPreferencesKey("global_start_url")
         private val KEY_SAVED_START_URLS_JSON = stringPreferencesKey("saved_start_urls_json")
         private val KEY_ACCOUNTS_JSON = stringPreferencesKey("accounts_json")
         private val KEY_NEXT_ACCOUNT_NUM = androidx.datastore.preferences.core.intPreferencesKey("next_account_num")
+        private val KEY_MAX_CACHED_WEBVIEWS = androidx.datastore.preferences.core.intPreferencesKey("max_cached_webviews")
+        private val KEY_APP_LOCK_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("app_lock_enabled")
     }
 }

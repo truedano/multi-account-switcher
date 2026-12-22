@@ -37,7 +37,7 @@ sealed interface UpdateUiState {
         val apkUrl: String,
         val apkSize: Long,
     ) : UpdateUiState
-    data class Downloading(val progressPercent: Int) : UpdateUiState
+    data class Downloading(val progressPercent: Int?) : UpdateUiState
     data class DownloadCompleted(val apkFile: File) : UpdateUiState
     data class Error(val message: String) : UpdateUiState
 }
@@ -121,7 +121,7 @@ class AppUpdateManager(
     suspend fun downloadApk(apkUrl: String) = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
-            _uiState.value = UpdateUiState.Downloading(0)
+            _uiState.value = UpdateUiState.Downloading(null)
             conn = openWithRedirects(apkUrl)
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -132,6 +132,9 @@ class AppUpdateManager(
             }
 
             val totalBytes = conn.contentLengthLong
+            if (totalBytes > 0L) {
+                _uiState.value = UpdateUiState.Downloading(0)
+            }
             val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val apkFile = File(updateDir, "update.apk")
             if (apkFile.exists()) {
@@ -226,7 +229,7 @@ class AppUpdateManager(
                 val nextUrl = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (nextUrl.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
-                currentUrl = nextUrl
+                currentUrl = URL(URL(currentUrl), nextUrl).toString()
             } else {
                 return conn
             }

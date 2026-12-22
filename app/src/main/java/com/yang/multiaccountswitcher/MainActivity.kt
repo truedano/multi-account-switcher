@@ -6,15 +6,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -22,14 +28,24 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -108,6 +124,61 @@ class MainActivity : AppCompatActivity() {
             val scope = rememberCoroutineScope()
             val updateManager = remember(appContext) { AppUpdateManager(appContext) }
             val updateState by updateManager.uiState.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var isUnlocked by remember { mutableStateOf(false) }
+            var lastBackgroundAt by remember { mutableLongStateOf(0L) }
+
+            fun triggerAppUnlock() {
+                val authenticator = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                val canAuth = BiometricManager.from(this@MainActivity).canAuthenticate(authenticator)
+                if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+                    isUnlocked = true
+                    return
+                }
+                val prompt = BiometricPrompt(
+                    this@MainActivity,
+                    ContextCompat.getMainExecutor(this@MainActivity),
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                            isUnlocked = true
+                        }
+                    },
+                )
+                val info = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(getString(R.string.app_lock_prompt_title))
+                    .setSubtitle(getString(R.string.app_lock_prompt_subtitle))
+                    .setAllowedAuthenticators(authenticator)
+                    .build()
+                prompt.authenticate(info)
+            }
+
+            DisposableEffect(lifecycleOwner, state.settings.appLockEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            lastBackgroundAt = SystemClock.elapsedRealtime()
+                        }
+                        Lifecycle.Event.ON_START -> {
+                            if (state.settings.appLockEnabled &&
+                                lastBackgroundAt > 0L &&
+                                SystemClock.elapsedRealtime() - lastBackgroundAt > APP_LOCK_TIMEOUT_MS
+                            ) {
+                                isUnlocked = false
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(state.isLoading, state.settings.appLockEnabled, isUnlocked) {
+                if (!state.isLoading && state.settings.appLockEnabled && !isUnlocked) {
+                    triggerAppUnlock()
+                }
+            }
 
             LaunchedEffect(Unit) {
                 updateManager.checkForUpdates(isManual = false)
@@ -200,6 +271,29 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
 
+                        state.settings.appLockEnabled && !isUnlocked -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .systemBarsPadding(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.app_lock_screen_title),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Button(onClick = ::triggerAppUnlock) {
+                                        Text(stringResource(R.string.app_lock_unlock_button))
+                                    }
+                                }
+                            }
+                        }
+
                         state.showSettings -> {
                             SettingsScreen(
                                 currentGlobalStartUrl = state.settings.globalStartUrl,
@@ -210,6 +304,13 @@ class MainActivity : AppCompatActivity() {
                                 onRemoveSavedStartUrl = vm::removeSavedStartUrl,
                                 onExportSettingsJson = vm::exportSettingsJson,
                                 onImportSettings = vm::importSettings,
+                                maxCachedWebViews = state.settings.maxCachedWebViews,
+                                onMaxCachedWebViewsChange = vm::updateMaxCachedWebViews,
+                                appLockEnabled = state.settings.appLockEnabled,
+                                onAppLockEnabledChange = { enabled ->
+                                    if (enabled) isUnlocked = true
+                                    vm.updateAppLockEnabled(enabled)
+                                },
                                 onMessage = vm::showMessage,
                                 isCheckingUpdate = updateState is UpdateUiState.Checking,
                                 onCheckForUpdates = {
@@ -274,3 +375,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
+private const val APP_LOCK_TIMEOUT_MS = 3 * 60 * 1000L

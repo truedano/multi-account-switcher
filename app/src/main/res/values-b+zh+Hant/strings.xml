@@ -16,6 +16,9 @@
     <string name="account_default_name">帳號 %1$d</string>
     <string name="account_list_subtitle">共 %1$d 個帳號 · 已快取 %2$d 個</string>
     <string name="account_add_cd">新增帳號</string>
+    <string name="account_search_cd">搜尋帳號</string>
+    <string name="account_search_placeholder">搜尋名稱、群組、網址或備註</string>
+    <string name="account_search_clear_cd">清除搜尋</string>
     <string name="account_banner_missing_url_title">尚未設定全域起始網址</string>
     <string name="account_banner_missing_url_body">點此或右上角「設定」輸入要登入的服務網址，即可開始使用。</string>
     <string name="account_filter_all">全部 (%1$d)</string>
@@ -35,6 +38,9 @@
     <string name="account_dialog_group_placeholder">例如 工作、生活、備用</string>
     <string name="account_dialog_url_label">專屬起始網址（選填）</string>
     <string name="account_dialog_url_placeholder">留空則使用預設網址</string>
+    <string name="account_dialog_note_label">備註（選填）</string>
+    <string name="account_dialog_note_placeholder">例如：綁定信箱、方案到期日或用途</string>
+    <string name="account_dialog_note_helper">請勿輸入明文密碼</string>
     <string name="account_dialog_delete_title">刪除帳號槽位</string>
     <string name="account_dialog_delete_body">確定要刪除「%1$s」這個槽位嗎？\n\n該帳號的 Cookie、儲存資料與清單項目都會一併移除，不影響其他帳號。</string>
     <string name="account_dialog_delete_confirm">確定刪除</string>
@@ -50,6 +56,11 @@
     <string name="browser_home_cd">回起始網址</string>
     <string name="browser_reload_cd">重新整理</string>
     <string name="browser_clear_cd">清除此帳號資料</string>
+    <string name="browser_more_cd">更多操作</string>
+    <string name="browser_menu_desktop_site">切換為電腦版網頁</string>
+    <string name="browser_menu_mobile_site">切換為手機版網頁</string>
+    <string name="browser_menu_open_external">用外部瀏覽器開啟</string>
+    <string name="browser_open_external_invalid">目前頁面網址無法在外部瀏覽器開啟</string>
     <string name="browser_missing_url">尚未設定此帳號的起始網址</string>
     <string name="browser_go_to_settings">前往設定</string>
     <string name="browser_switcher_title">快速切換帳號</string>
@@ -90,6 +101,16 @@
     <string name="settings_url_set_default">設為預設</string>
     <string name="settings_url_remove_cd">移除 %1$s</string>
     <string name="settings_backup_title">備份與還原（僅設定）</string>
+    <string name="settings_advanced_title">效能與安全</string>
+    <string name="settings_cache_limit_title">秒切快取上限</string>
+    <string name="settings_cache_limit_desc">保留最近使用的分頁數（2–5 個）。記憶體較大的手機可調高，舊手機建議 2–3 個。</string>
+    <string name="settings_app_lock_title">生物辨識 / 裝置鎖</string>
+    <string name="settings_app_lock_desc">啟動時，或離開 App 超過 3 分鐘後回來，需透過指紋或螢幕鎖密碼解鎖。</string>
+    <string name="settings_app_lock_unavailable">請先在系統設定啟用螢幕鎖密碼或生物辨識</string>
+    <string name="app_lock_screen_title">App 已鎖定</string>
+    <string name="app_lock_unlock_button">解鎖</string>
+    <string name="app_lock_prompt_title">解鎖多帳號切換</string>
+    <string name="app_lock_prompt_subtitle">請驗證身分以繼續使用</string>
     <string name="settings_backup_description">只匯出／匯入帳號名稱、分群、順序與常用網址；不包含任何登入狀態、Cookie 或密碼，可安心轉移至新手機。</string>
     <string name="settings_backup_export_button">匯出設定</string>
     <string name="settings_backup_import_button">匯入設定</string>
@@ -156,6 +177,7 @@
     <string name="update_download_now">立即下載更新</string>
     <string name="update_later">稍後再說</string>
     <string name="update_downloading_title">正在下載更新檔…</string>
+    <string name="update_downloading_indeterminate">下載中…</string>
     <string name="update_download_complete_title">下載完成</string>
     <string name="update_download_complete_body">最新版本 APK 下載完成，請點選「立即安裝」完成更新。\n（若系統提示未授權安裝未知應用，請允許授權）</string>
     <string name="update_install_now">立即安裝</string>

@@ -28,6 +28,7 @@ class AccountBackupCodecTest {
                     lastUrl = "https://muse.ai/private?token=secret",
                     sortOrder = 1,
                     group = "Work",
+                    note = "主工作信箱",
                 ),
                 Account(
                     id = "acc_01",
@@ -54,6 +55,7 @@ class AccountBackupCodecTest {
         assertEquals("工作", decoded.accounts[1].displayName)
         assertEquals("https://muse.ai", decoded.accounts[1].startUrl)
         assertEquals("Work", decoded.accounts[1].group)
+        assertEquals("主工作信箱", decoded.accounts[1].note)
     }
 
     @Test
