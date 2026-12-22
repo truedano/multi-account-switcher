@@ -89,6 +89,23 @@
     <string name="settings_url_default_badge">預設</string>
     <string name="settings_url_set_default">設為預設</string>
     <string name="settings_url_remove_cd">移除 %1$s</string>
+    <string name="settings_backup_title">備份與還原（僅設定）</string>
+    <string name="settings_backup_description">只匯出／匯入帳號名稱、分群、順序與常用網址；不包含任何登入狀態、Cookie 或密碼，可安心轉移至新手機。</string>
+    <string name="settings_backup_export_button">匯出設定</string>
+    <string name="settings_backup_import_button">匯入設定</string>
+    <string name="settings_backup_export_success">已匯出帳號設定檔</string>
+    <string name="settings_backup_export_failed">匯出失敗：%1$s</string>
+    <string name="settings_backup_import_failed">匯入失敗：%1$s</string>
+    <string name="settings_backup_confirm_title">確認匯入設定</string>
+    <string name="settings_backup_confirm_body">找到 %1$d 個帳號與 %2$d 個常用網址。\n\n匯入將會取代目前的帳號清單與常用網址（不包含登入狀態，舊手機的登入態也不會帶入）。若此裝置已有登入資料，原本各槽位（第 1、第 2… 個）的登入狀態會留在原位，不會自動清除。確定要繼續嗎？</string>
+    <string name="settings_backup_confirm_action">取代並匯入</string>
+    <string name="settings_backup_error_invalid_json">檔案格式不是有效的 JSON</string>
+    <string name="settings_backup_error_format">不支援的備份檔案格式</string>
+    <string name="settings_backup_error_version">不支援的備份檔案版本</string>
+    <string name="settings_backup_error_too_large">備份檔案過大</string>
+    <string name="settings_backup_error_too_many_accounts">帳號數量超過上限（最多 %1$d 個）</string>
+    <string name="settings_backup_error_empty">備份檔中沒有可用的帳號或網址</string>
+    <string name="msg_settings_imported">已匯入 %1$d 個帳號與 %2$d 個常用網址</string>
     <string name="settings_privacy_title">隱私與隔離說明</string>
     <string name="settings_privacy_body">• 每個帳號使用獨立的 AndroidX WebKit Profile，Cookie、localStorage、IndexedDB 與快取互相隔離。\n• 本 App 已停用系統備份（allowBackup=false），不會將登入狀態傳出裝置。\n• 變更「預設」網址後，未覆寫專屬網址的帳號會重置最後停留網址。\n• 檔案下載會帶入該帳號目前的 Cookie 交給系統 DownloadManager；若目標網站採 POST 或額外驗證 token 下載，可能無法直接下載成功。</string>
 

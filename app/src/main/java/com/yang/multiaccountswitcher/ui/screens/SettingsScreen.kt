@@ -1,5 +1,7 @@
 package com.yang.multiaccountswitcher.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,11 +46,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,8 +61,19 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import com.yang.multiaccountswitcher.BuildConfig
 import com.yang.multiaccountswitcher.R
+import com.yang.multiaccountswitcher.domain.AccountBackupCodec
+import com.yang.multiaccountswitcher.domain.AccountBackupData
+import com.yang.multiaccountswitcher.domain.BackupDecodeError
+import com.yang.multiaccountswitcher.domain.InvalidBackupException
 import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -68,14 +84,99 @@ fun SettingsScreen(
     onSaveGlobalStartUrl: (String) -> UiText?,
     onAddSavedStartUrl: (String) -> UiText? = onSaveGlobalStartUrl,
     onRemoveSavedStartUrl: (String) -> Unit = {},
+    onExportSettingsJson: () -> String = { "" },
+    onImportSettings: (AccountBackupData) -> Unit = {},
+    onMessage: (UiText) -> Unit = {},
     isCheckingUpdate: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var urlInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<UiText?>(null) }
+    var pendingImport by remember { mutableStateOf<AccountBackupData?>(null) }
     var currentLanguageTag by remember {
         mutableStateOf(normalizeAppLanguageTag(AppCompatDelegate.getApplicationLocales().toLanguageTags()))
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val payload = onExportSettingsJson()
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(payload.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                    } ?: error("Failed to open output stream")
+                }
+            }
+            result.onSuccess {
+                onMessage(UiText.Resource(R.string.settings_backup_export_success))
+            }.onFailure { err ->
+                onMessage(
+                    UiText.Resource(
+                        R.string.settings_backup_export_failed,
+                        err.localizedMessage ?: "Write error",
+                    ),
+                )
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            total += read
+                            if (total > AccountBackupCodec.MAX_BACKUP_BYTES) {
+                                error(context.getString(R.string.settings_backup_error_too_large))
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    } ?: error("Failed to open input stream")
+                }
+            }
+            val rawJson = readResult.getOrElse { err ->
+                onMessage(
+                    UiText.Resource(
+                        R.string.settings_backup_import_failed,
+                        err.localizedMessage ?: "Read error",
+                    ),
+                )
+                return@launch
+            }
+            AccountBackupCodec.decode(rawJson).onSuccess { backup ->
+                pendingImport = backup
+            }.onFailure { err ->
+                val reason = when ((err as? InvalidBackupException)?.error) {
+                    BackupDecodeError.InvalidJson -> context.getString(R.string.settings_backup_error_invalid_json)
+                    BackupDecodeError.UnsupportedFormat -> context.getString(R.string.settings_backup_error_format)
+                    BackupDecodeError.UnsupportedVersion -> context.getString(R.string.settings_backup_error_version)
+                    BackupDecodeError.TooManyAccounts -> context.getString(
+                        R.string.settings_backup_error_too_many_accounts,
+                        AccountBackupCodec.MAX_ACCOUNTS,
+                    )
+                    BackupDecodeError.EmptyBackup -> context.getString(R.string.settings_backup_error_empty)
+                    null -> err.localizedMessage ?: context.getString(R.string.settings_backup_error_invalid_json)
+                }
+                onMessage(UiText.Resource(R.string.settings_backup_import_failed, reason))
+            }
+        }
     }
 
     Scaffold(
@@ -308,6 +409,67 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "backup_section") {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_backup_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_backup_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                                        exportLauncher.launch("multi-account-settings-$stamp.json")
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 46.dp),
+                                ) {
+                                    Text(stringResource(R.string.settings_backup_export_button))
+                                }
+                                Button(
+                                    onClick = {
+                                        importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 46.dp),
+                                ) {
+                                    Text(stringResource(R.string.settings_backup_import_button))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "privacy_note") {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
@@ -360,6 +522,37 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    pendingImport?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text(stringResource(R.string.settings_backup_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.settings_backup_confirm_body,
+                        backup.accounts.size,
+                        backup.savedStartUrls.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingImport = null
+                        onImportSettings(backup)
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_backup_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 }
 

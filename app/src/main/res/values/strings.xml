@@ -89,6 +89,23 @@
     <string name="settings_url_default_badge">Default</string>
     <string name="settings_url_set_default">Set as default</string>
     <string name="settings_url_remove_cd">Remove %1$s</string>
+    <string name="settings_backup_title">Backup &amp; Restore (Settings Only)</string>
+    <string name="settings_backup_description">Exports and imports only account names, groups, order, and saved URLs. No login sessions, cookies, or passwords are included.</string>
+    <string name="settings_backup_export_button">Export</string>
+    <string name="settings_backup_import_button">Import</string>
+    <string name="settings_backup_export_success">Account settings exported</string>
+    <string name="settings_backup_export_failed">Export failed: %1$s</string>
+    <string name="settings_backup_import_failed">Import failed: %1$s</string>
+    <string name="settings_backup_confirm_title">Confirm import</string>
+    <string name="settings_backup_confirm_body">Found %1$d accounts and %2$d saved URLs.\n\nThis will replace your current account list and saved URLs (login sessions are not included). Existing logins on this device stay in their original slots (1st, 2nd, etc.) and are not cleared automatically. Continue?</string>
+    <string name="settings_backup_confirm_action">Replace &amp; import</string>
+    <string name="settings_backup_error_invalid_json">File is not valid JSON</string>
+    <string name="settings_backup_error_format">Unsupported backup file format</string>
+    <string name="settings_backup_error_version">Unsupported backup file version</string>
+    <string name="settings_backup_error_too_large">Backup file is too large</string>
+    <string name="settings_backup_error_too_many_accounts">Too many accounts (max %1$d)</string>
+    <string name="settings_backup_error_empty">No valid accounts or URLs found in backup</string>
+    <string name="msg_settings_imported">Imported %1$d accounts and %2$d saved URLs</string>
     <string name="settings_privacy_title">Privacy &amp; isolation</string>
     <string name="settings_privacy_body">• Each account uses an isolated AndroidX WebKit Profile. Cookies, localStorage, IndexedDB, and cache are strictly separated.\n• System backup is disabled (allowBackup=false), so login states never leave this device.\n• Changing the default URL resets the last visited URL for accounts without a custom URL.\n• File downloads pass the account\'s cookies to DownloadManager; sites requiring POST or extra auth tokens may fail to download.</string>
 

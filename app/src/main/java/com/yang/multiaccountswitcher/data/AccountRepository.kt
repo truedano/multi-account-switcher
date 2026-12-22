@@ -4,6 +4,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.yang.multiaccountswitcher.domain.AccountBackupCodec
+import com.yang.multiaccountswitcher.domain.AccountBackupData
 import com.yang.multiaccountswitcher.domain.AccountOrderer
 import com.yang.multiaccountswitcher.domain.StartUrlNormalizer
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +34,7 @@ interface AccountRepository {
     suspend fun updateAccountStartUrl(accountId: String, rawUrl: String?): Result<String?>
     suspend fun updateLastUrl(accountId: String, url: String?)
     suspend fun clearAccountLastUrl(accountId: String)
+    suspend fun replaceSettings(backup: AccountBackupData)
 
     fun effectiveStartUrl(settings: AppSettings, account: Account): String? =
         account.startUrl?.takeIf { it.isNotBlank() } ?: settings.globalStartUrl
@@ -289,6 +292,27 @@ class DataStoreAccountRepository(
 
     override suspend fun clearAccountLastUrl(accountId: String) {
         updateLastUrl(accountId, null)
+    }
+
+    override suspend fun replaceSettings(backup: AccountBackupData) {
+        dataStore.edit { prefs ->
+            val global = backup.globalStartUrl?.takeIf { it.isNotBlank() }
+            if (global != null) {
+                prefs[KEY_GLOBAL_START_URL] = global
+            } else {
+                prefs.remove(KEY_GLOBAL_START_URL)
+            }
+            prefs[KEY_SAVED_START_URLS_JSON] = encodeStringList(backup.savedStartUrls)
+
+            val accounts = if (backup.accounts.isNotEmpty()) {
+                AccountBackupCodec.toAccounts(backup.accounts)
+            } else {
+                decodeAccounts(prefs[KEY_ACCOUNTS_JSON]).ifEmpty { defaultAccounts() }
+                    .map { it.copy(lastUrl = null) }
+            }
+            prefs[KEY_ACCOUNTS_JSON] = encodeAccounts(AccountOrderer.normalize(accounts))
+            prefs[KEY_NEXT_ACCOUNT_NUM] = maxOf(DEFAULT_ACCOUNT_COUNT + 1, accounts.size + 1)
+        }
     }
 
     private fun defaultAccounts(): List<Account> = (1..DEFAULT_ACCOUNT_COUNT).map { index ->

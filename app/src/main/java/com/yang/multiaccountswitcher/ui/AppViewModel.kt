@@ -8,6 +8,8 @@ import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AccountRepository
 import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.domain.AccountBackupCodec
+import com.yang.multiaccountswitcher.domain.AccountBackupData
 import com.yang.multiaccountswitcher.domain.InvalidStartUrlException
 import com.yang.multiaccountswitcher.domain.StartUrlError
 import com.yang.multiaccountswitcher.domain.UrlPolicy
@@ -232,6 +234,30 @@ class AppViewModel(
         viewModelScope.launch {
             repository.removeSavedStartUrl(url)
             showMessage(UiText.Resource(R.string.msg_saved_url_removed))
+        }
+    }
+
+    fun exportSettingsJson(): String = AccountBackupCodec.encode(_uiState.value.settings)
+
+    fun importSettings(backup: AccountBackupData) {
+        viewModelScope.launch {
+            repository.replaceSettings(backup)
+            val currentActive = _uiState.value.activeAccountId
+            if (currentActive != null && backup.accounts.isNotEmpty()) {
+                val maxIndex = backup.accounts.size
+                val currentIdx = currentActive.removePrefix("acc_").toIntOrNull()
+                if (currentIdx == null || currentIdx !in 1..maxIndex) {
+                    savedStateHandle[KEY_ACTIVE_ACCOUNT_ID] = null
+                    _uiState.update { it.copy(activeAccountId = null) }
+                }
+            }
+            showMessage(
+                UiText.Resource(
+                    R.string.msg_settings_imported,
+                    backup.accounts.size,
+                    backup.savedStartUrls.size,
+                ),
+            )
         }
     }
 

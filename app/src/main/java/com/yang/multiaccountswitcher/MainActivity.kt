@@ -208,6 +208,9 @@ class MainActivity : AppCompatActivity() {
                                 onSaveGlobalStartUrl = vm::updateGlobalStartUrl,
                                 onAddSavedStartUrl = vm::addSavedStartUrl,
                                 onRemoveSavedStartUrl = vm::removeSavedStartUrl,
+                                onExportSettingsJson = vm::exportSettingsJson,
+                                onImportSettings = vm::importSettings,
+                                onMessage = vm::showMessage,
                                 isCheckingUpdate = updateState is UpdateUiState.Checking,
                                 onCheckForUpdates = {
                                     scope.launch {
