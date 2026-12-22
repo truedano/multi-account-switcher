@@ -1,5 +1,7 @@
 # 多帳號切換 / Multi-Account Switcher
 
+> **最新版本 / Latest Release**: `v1.0.6` — 啟用 Edge-to-Edge 並修正雙層 `Scaffold` 導致的上下重複留白。 / Enable edge-to-edge and fix double top/bottom system bar spacing from nested `Scaffold`.
+
 ---
 
 ## 繁體中文使用說明

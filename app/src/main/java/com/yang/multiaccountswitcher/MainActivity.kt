@@ -3,10 +3,13 @@ package com.yang.multiaccountswitcher
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -66,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val appContext = applicationContext
@@ -106,18 +110,24 @@ class MainActivity : AppCompatActivity() {
 
             MultiAccountTheme {
                 Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                ) { innerPadding ->
+                    contentWindowInsets = WindowInsets(0),
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.navigationBarsPadding(),
+                        )
+                    },
+                ) { _ ->
                     when {
                         !state.isMultiProfileSupported -> {
-                            UnsupportedScreen(modifier = Modifier.padding(innerPadding))
+                            UnsupportedScreen(modifier = Modifier.systemBarsPadding())
                         }
 
                         state.isLoading -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(innerPadding),
+                                    .systemBarsPadding(),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator()
@@ -138,7 +148,6 @@ class MainActivity : AppCompatActivity() {
                                         updateManager.checkForUpdates(isManual = true)
                                     }
                                 },
-                                modifier = Modifier.padding(innerPadding),
                             )
                         }
 
@@ -159,7 +168,6 @@ class MainActivity : AppCompatActivity() {
                                     vm.clearAccountData(account.id, activeWebView, onCompleted)
                                 },
                                 onMessage = vm::showMessage,
-                                modifier = Modifier.padding(innerPadding),
                             )
                         }
 
@@ -176,7 +184,6 @@ class MainActivity : AppCompatActivity() {
                                     vm.clearAccountData(accountId, activeWebView = null, onCompleted = {})
                                 },
                                 onDeleteAccount = vm::deleteAccount,
-                                modifier = Modifier.padding(innerPadding),
                             )
                         }
                     }
