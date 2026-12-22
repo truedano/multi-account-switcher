@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.0.7` — 修復 `blob:`／`data:`／`http` 下載與副檔名推斷，新增下載完成 Snackbar「開啟」按鈕與 `DownloadManager` 完成監聽。 / Fix `blob:`/`data:`/`http` downloads and extension detection, add completion Snackbar "Open" action and `DownloadManager` completion listener.
+> **最新版本 / Latest Release**: `v1.0.8` — 新增帳號設定匯出／匯入功能（僅含名稱、分群、順序與常用網址，不含登入狀態）。 / Add settings-only export/import (names, groups, order, and saved URLs; excludes login sessions).
 
 ---
 
@@ -36,7 +36,8 @@
 - **垃圾桶圖示**：清除目前帳號的登入資料（登出）。
 - 支援檔案上傳、圖片貼上、檔案下載，以及網頁語音／相機權限詢問。
 
-### 5. 語言與自動更新
+### 5. 備份設定、語言與自動更新
+- 在 **「設定」** 頁可 **匯出／匯入設定**（`.json`，可透過系統檔案選擇器存取本機或 Google 雲端硬碟）；僅包含帳號名稱、分群、順序與常用網址，**不包含**登入狀態、Cookie 或密碼。
 - 在 **「設定」** 頁可切換 **繁體中文／英文**（或跟隨系統）。
 - App 啟動時會自動檢查新版；也可在 **「設定」** 頁底部點選 **「檢查更新」**。
 - 下載完成後點選 **「立即安裝」**（首次需允許「安裝未知應用程式」），即可原地更新且保留所有登入狀態。
@@ -77,7 +78,8 @@
 - **Trash icon**: Clears the current account's login data (signs out).
 - Supports file upload, image pasting, file downloads, and microphone/camera prompts for trusted HTTPS sites.
 
-### 5. Language & Auto-Update
+### 5. Settings Backup, Language & Auto-Update
+- **Export / Import settings** in **Settings** (`.json` via the system file picker, works with local storage and Google Drive). Only account names, groups, order, and saved URLs are included—**no** login sessions, cookies, or passwords.
 - Switch between **Traditional Chinese / English** (or follow system) in **Settings**.
 - The app checks for updates on launch; you can also tap **Check for updates** at the bottom of **Settings**.
 - After downloading, tap **Install now** (allow "Install unknown apps" on first use) to update in place while keeping all logins intact.
