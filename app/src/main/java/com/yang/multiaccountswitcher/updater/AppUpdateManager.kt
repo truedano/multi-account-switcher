@@ -2,16 +2,21 @@ package com.yang.multiaccountswitcher.updater
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import com.yang.multiaccountswitcher.BuildConfig
 import com.yang.multiaccountswitcher.R
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +125,7 @@ class AppUpdateManager(
 
     suspend fun downloadApk(apkUrl: String) = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
+        var apkFile: File? = null
         try {
             _uiState.value = UpdateUiState.Downloading(null)
             conn = openWithRedirects(apkUrl)
@@ -136,13 +142,14 @@ class AppUpdateManager(
                 _uiState.value = UpdateUiState.Downloading(0)
             }
             val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(updateDir, "update.apk")
-            if (apkFile.exists()) {
-                apkFile.delete()
+            val targetFile = File(updateDir, "update.apk")
+            apkFile = targetFile
+            if (targetFile.exists()) {
+                targetFile.delete()
             }
 
             conn.inputStream.use { input ->
-                FileOutputStream(apkFile).use { output ->
+                FileOutputStream(targetFile).use { output ->
                     val buffer = ByteArray(8 * 1024)
                     var read: Int
                     var totalRead = 0L
@@ -158,16 +165,26 @@ class AppUpdateManager(
                 }
             }
 
-            if (apkFile.length() <= 0L || (totalBytes > 0L && apkFile.length() != totalBytes)) {
-                apkFile.delete()
+            if (targetFile.length() <= 0L || (totalBytes > 0L && targetFile.length() != totalBytes)) {
+                targetFile.delete()
                 _uiState.value = UpdateUiState.Error(
                     context.getString(R.string.update_error_download_incomplete),
                 )
                 return@withContext
             }
 
-            _uiState.value = UpdateUiState.DownloadCompleted(apkFile)
+            val verificationError = verifyDownloadedApk(targetFile)
+            if (verificationError != null) {
+                targetFile.delete()
+                _uiState.value = UpdateUiState.Error(
+                    context.getString(R.string.update_error_verification_failed, verificationError),
+                )
+                return@withContext
+            }
+
+            _uiState.value = UpdateUiState.DownloadCompleted(targetFile)
         } catch (e: Exception) {
+            apkFile?.delete()
             _uiState.value = UpdateUiState.Error(
                 context.getString(
                     R.string.update_error_download_failed,
@@ -208,11 +225,80 @@ class AppUpdateManager(
         _uiState.value = UpdateUiState.Idle
     }
 
+    private fun verifyDownloadedApk(apkFile: File): String? {
+        val pm = context.packageManager
+        val flags = signingPackageInfoFlags()
+        val archiveInfo = getPackageArchiveInfoCompat(pm, apkFile.absolutePath, flags)
+            ?: return "Unable to parse APK metadata"
+        val installedInfo = getPackageInfoCompat(pm, context.packageName, flags)
+
+        return validateApkIdentity(
+            expectedPackageName = context.packageName,
+            actualPackageName = archiveInfo.packageName,
+            installedVersionCode = PackageInfoCompat.getLongVersionCode(installedInfo),
+            archiveVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo),
+            expectedCertDigests = extractSigningCertSha256Set(installedInfo),
+            actualCertDigests = extractSigningCertSha256Set(archiveInfo),
+        )
+    }
+
+    private fun signingPackageInfoFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+
+    private fun getPackageArchiveInfoCompat(
+        pm: PackageManager,
+        archivePath: String,
+        flags: Int,
+    ): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(archivePath, flags)
+        }
+
+    private fun getPackageInfoCompat(
+        pm: PackageManager,
+        packageName: String,
+        flags: Int,
+    ): PackageInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(packageName, flags)
+        }
+
+    private fun extractSigningCertSha256Set(packageInfo: PackageInfo): Set<String> {
+        val signatures: Array<Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = packageInfo.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.signatures
+        }
+        return signatures
+            ?.map { sha256Hex(it.toByteArray()) }
+            ?.toSet()
+            .orEmpty()
+    }
+
     private fun openWithRedirects(startUrl: String, maxRedirects: Int = 5): HttpURLConnection {
-        var currentUrl = startUrl
+        var currentUrl = URL(startUrl)
+        validateDownloadUrl(currentUrl)
+
         repeat(maxRedirects) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
+            val conn = (currentUrl.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
                 connectTimeout = TIMEOUT_MS
                 readTimeout = DOWNLOAD_TIMEOUT_MS
                 setRequestProperty("User-Agent", "MultiAccountSwitcher/${BuildConfig.VERSION_NAME}")
@@ -226,10 +312,12 @@ class AppUpdateManager(
                     308,
                 )
             ) {
-                val nextUrl = conn.getHeaderField("Location")
+                val nextLocation = conn.getHeaderField("Location")
                 conn.disconnect()
-                if (nextUrl.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
-                currentUrl = URL(URL(currentUrl), nextUrl).toString()
+                if (nextLocation.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
+                val nextUrl = URL(currentUrl, nextLocation)
+                validateDownloadUrl(nextUrl)
+                currentUrl = nextUrl
             } else {
                 return conn
             }
@@ -242,6 +330,50 @@ class AppUpdateManager(
         const val DEFAULT_REPO = "multi-account-switcher"
         private const val TIMEOUT_MS = 10_000
         private const val DOWNLOAD_TIMEOUT_MS = 60_000
+
+        fun isAllowedDownloadHost(rawHost: String?): Boolean {
+            val host = rawHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+            return host == "github.com" ||
+                host == "githubusercontent.com" ||
+                host.endsWith(".githubusercontent.com")
+        }
+
+        fun validateDownloadUrl(url: URL) {
+            if (!url.protocol.equals("https", ignoreCase = true)) {
+                throw SecurityException("Only HTTPS update URLs are allowed: ${url.protocol}")
+            }
+            if (!isAllowedDownloadHost(url.host)) {
+                throw SecurityException("Untrusted update host: ${url.host}")
+            }
+        }
+
+        fun validateApkIdentity(
+            expectedPackageName: String,
+            actualPackageName: String?,
+            installedVersionCode: Long,
+            archiveVersionCode: Long,
+            expectedCertDigests: Set<String>,
+            actualCertDigests: Set<String>,
+        ): String? {
+            if (actualPackageName != expectedPackageName) {
+                return "Package name mismatch"
+            }
+            if (archiveVersionCode <= installedVersionCode) {
+                return "APK version code is not newer than installed version"
+            }
+            if (expectedCertDigests.isEmpty() || actualCertDigests.isEmpty()) {
+                return "Missing signing certificate"
+            }
+            if (expectedCertDigests != actualCertDigests) {
+                return "Signing certificate mismatch"
+            }
+            return null
+        }
+
+        internal fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
 
         fun isNewerVersion(current: String, remote: String): Boolean {
             val cleanCurrent = current.removePrefix("v").removePrefix("V").trim()

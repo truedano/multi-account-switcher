@@ -1,9 +1,11 @@
 package com.yang.multiaccountswitcher.updater
 
+import java.net.URL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,5 +96,91 @@ class AppUpdateManagerTest {
         assertEquals(expected, AppUpdateManager.formatReleaseNotes(raw))
         assertNull(AppUpdateManager.formatReleaseNotes("   "))
         assertNull(AppUpdateManager.formatReleaseNotes("**Full Changelog**: https://example.com"))
+    }
+
+    @Test
+    fun validateDownloadUrl_allowsOnlyHttpsGitHubHosts() {
+        AppUpdateManager.validateDownloadUrl(URL("https://github.com/truedano/multi-account-switcher/releases/download/v1.0.1/app.apk"))
+        AppUpdateManager.validateDownloadUrl(URL("https://objects.githubusercontent.com/github-production-release-asset/1234"))
+        AppUpdateManager.validateDownloadUrl(URL("https://release-assets.githubusercontent.com/github-production-release-asset/1234"))
+
+        assertThrows(SecurityException::class.java) {
+            AppUpdateManager.validateDownloadUrl(URL("http://github.com/truedano/multi-account-switcher/releases/download/v1.0.1/app.apk"))
+        }
+        assertThrows(SecurityException::class.java) {
+            AppUpdateManager.validateDownloadUrl(URL("https://evil-githubusercontent.com/app.apk"))
+        }
+        assertThrows(SecurityException::class.java) {
+            AppUpdateManager.validateDownloadUrl(URL("https://example.com/app.apk"))
+        }
+        assertThrows(SecurityException::class.java) {
+            AppUpdateManager.validateDownloadUrl(URL("file:///sdcard/app.apk"))
+        }
+    }
+
+    @Test
+    fun validateApkIdentity_rejectsPackageDowngradeAndSignatureMismatch() {
+        val validCert = setOf("aabbcc")
+
+        assertNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.yang.multiaccountswitcher",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 10001L,
+                expectedCertDigests = validCert,
+                actualCertDigests = validCert,
+            ),
+        )
+        assertNotNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.evil.clone",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 10001L,
+                expectedCertDigests = validCert,
+                actualCertDigests = validCert,
+            ),
+        )
+        assertNotNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.yang.multiaccountswitcher",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 10000L,
+                expectedCertDigests = validCert,
+                actualCertDigests = validCert,
+            ),
+        )
+        assertNotNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.yang.multiaccountswitcher",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 9999L,
+                expectedCertDigests = validCert,
+                actualCertDigests = validCert,
+            ),
+        )
+        assertNotNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.yang.multiaccountswitcher",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 10001L,
+                expectedCertDigests = validCert,
+                actualCertDigests = emptySet(),
+            ),
+        )
+        assertNotNull(
+            AppUpdateManager.validateApkIdentity(
+                expectedPackageName = "com.yang.multiaccountswitcher",
+                actualPackageName = "com.yang.multiaccountswitcher",
+                installedVersionCode = 10000L,
+                archiveVersionCode = 10001L,
+                expectedCertDigests = validCert,
+                actualCertDigests = setOf("ddeeff"),
+            ),
+        )
     }
 }

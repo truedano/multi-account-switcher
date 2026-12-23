@@ -33,53 +33,70 @@ jobs:
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "Using production signing keystore from secrets"
-            echo "$KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/release.keystore"
-            echo "keystore_path=${{ github.workspace }}/release.keystore" >> $GITHUB_OUTPUT
-            echo "store_password=${{ secrets.STORE_PASSWORD }}" >> $GITHUB_OUTPUT
-            echo "key_alias=${{ secrets.KEY_ALIAS }}" >> $GITHUB_OUTPUT
-            echo "key_password=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_OUTPUT
-          else
-            echo "WARNING: RELEASE_KEYSTORE_BASE64 not set; fallback to temporary key"
-            keytool -genkeypair -v \
-              -keystore "${{ github.workspace }}/my-upload-key.jks" \
-              -alias "upload" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "android" \
-              -keypass "android" \
-              -dname "CN=MultiAccountSwitcher, OU=Android, O=Yang, L=Taipei, ST=Taiwan, C=TW"
-            echo "keystore_path=${{ github.workspace }}/my-upload-key.jks" >> $GITHUB_OUTPUT
-            echo "store_password=android" >> $GITHUB_OUTPUT
-            echo "key_alias=upload" >> $GITHUB_OUTPUT
-            echo "key_password=android" >> $GITHUB_OUTPUT
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)"
+            exit 1
           fi
+          echo "Using production signing keystore from secrets"
+          echo "$KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/release.keystore"
+          echo "keystore_path=${{ github.workspace }}/release.keystore" >> $GITHUB_OUTPUT
 
       - name: Build Release APK
         env:
           KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
-          STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
-          KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
-          KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --stacktrace
 
-      - name: Rename APK for Release
+      - name: Rename APK and Verify Signature
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.EXPECTED_CERT_SHA256 }}
         run: |
           TAG_NAME="${{ github.ref_name }}"
           if [ -z "$TAG_NAME" ] || [ "$TAG_NAME" = "main" ] || [ "$TAG_NAME" = "master" ]; then
             TAG_NAME="manual-build"
           fi
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -f "$APK_SRC" ]; then
-            TARGET_NAME="multiAccountSwitcher-${TAG_NAME}.apk"
-            cp "$APK_SRC" "app/build/outputs/apk/release/$TARGET_NAME"
-            echo "RELEASE_APK=app/build/outputs/apk/release/$TARGET_NAME" >> $GITHUB_ENV
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Release APK not found"
+            exit 1
           fi
+
+          TARGET_NAME="multiAccountSwitcher-${TAG_NAME}.apk"
+          TARGET_PATH="app/build/outputs/apk/release/$TARGET_NAME"
+          cp "$APK_SRC" "$TARGET_PATH"
+
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          CERT_OUTPUT=$("$APKSIGNER" verify --print-certs "$TARGET_PATH")
+          echo "$CERT_OUTPUT"
+          ACTUAL_SHA256=$(echo "$CERT_OUTPUT" | grep -i "SHA-256 digest:" | head -n 1 | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL_SHA256" ]; then
+            echo "::error::Failed to extract APK signing certificate SHA-256"
+            exit 1
+          fi
+          if [ -n "$EXPECTED_CERT_SHA256" ]; then
+            NORMALIZED_EXPECTED=$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            if [ "$ACTUAL_SHA256" != "$NORMALIZED_EXPECTED" ]; then
+              echo "::error::APK signing certificate mismatch. Expected $NORMALIZED_EXPECTED, got $ACTUAL_SHA256"
+              exit 1
+            fi
+          fi
+
+          (cd app/build/outputs/apk/release && sha256sum "$TARGET_NAME" > "${TARGET_NAME}.sha256")
+          echo "RELEASE_APK=$TARGET_PATH" >> $GITHUB_ENV
+          echo "RELEASE_SHA256=${TARGET_PATH}.sha256" >> $GITHUB_ENV
 
       - name: Generate Release Notes from Git Log
         if: startsWith(github.ref, 'refs/tags/')
@@ -109,7 +126,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: ${{ env.RELEASE_APK }}
+          files: |
+            ${{ env.RELEASE_APK }}
+            ${{ env.RELEASE_SHA256 }}
           body_path: ${{ github.workspace }}/RELEASE_NOTES.md
           name: Release ${{ github.ref_name }}
         env:

@@ -17,6 +17,34 @@ val versionPatch = (versionProps.getProperty("VERSION_PATCH") ?: "0").toInt()
 val appVersionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
+val releaseKeystorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = releaseKeystorePath != null &&
+    file(releaseKeystorePath).exists() &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
+val isReleaseSigningRequested = gradle.startParameter.taskNames.any { raw ->
+    val taskName = raw.substringAfterLast(':').lowercase()
+    taskName in setOf(
+        "assemblerelease",
+        "bundlerelease",
+        "packagerelease",
+        "signreleasebundle",
+        "installrelease",
+        "release",
+    )
+}
+if (isReleaseSigningRequested && !hasReleaseSigning) {
+    throw GradleException(
+        "Release signing credentials are incomplete. " +
+            "Set KEYSTORE_PATH (existing file), STORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD.",
+    )
+}
+
 android {
     namespace = "com.yang.multiaccountswitcher"
     compileSdk = 36
@@ -33,12 +61,11 @@ android {
 
     signingConfigs {
         create("release") {
-            val envKeystorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
-            if (envKeystorePath != null && file(envKeystorePath).exists()) {
-                storeFile = file(envKeystorePath)
-                storePassword = System.getenv("STORE_PASSWORD").orEmpty()
-                keyAlias = System.getenv("KEY_ALIAS").orEmpty()
-                keyPassword = System.getenv("KEY_PASSWORD").orEmpty()
+            if (hasReleaseSigning) {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -50,11 +77,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            val envKeystorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
-            signingConfig = if (envKeystorePath != null && file(envKeystorePath).exists()) {
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
         }
     }

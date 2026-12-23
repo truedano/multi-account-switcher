@@ -191,5 +191,6 @@
     <string name="update_error_download_http">下載失敗 (HTTP %1$d)</string>
     <string name="update_error_download_incomplete">下載的安裝包不完整，請重試。</string>
     <string name="update_error_download_failed">下載過程發生錯誤：%1$s</string>
+    <string name="update_error_verification_failed">更新檔驗證失敗：%1$s</string>
     <string name="browser_switcher_cached_count">已快取 %1$d 個</string>
 </resources>
