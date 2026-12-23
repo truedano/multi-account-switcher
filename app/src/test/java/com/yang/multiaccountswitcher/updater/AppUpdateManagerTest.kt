@@ -74,4 +74,25 @@ class AppUpdateManagerTest {
         assertNotNull(release)
         assertNull(release!!.apkUrl)
     }
+
+    @Test
+    fun formatReleaseNotes_cleansMarkdownAndStripsCompareLine() {
+        val raw = """
+            ## What's Changed
+            - 修正設定頁 **返回鍵** 行為
+            * 支援 `viewport` 設定與 [說明文件](https://example.com)
+
+            Full Changelog: https://github.com/truedano/multi-account-switcher/compare/v1.1.2...v1.1.3
+        """.trimIndent()
+
+        val expected = """
+            What's Changed
+            • 修正設定頁 返回鍵 行為
+            • 支援 viewport 設定與 說明文件
+        """.trimIndent()
+
+        assertEquals(expected, AppUpdateManager.formatReleaseNotes(raw))
+        assertNull(AppUpdateManager.formatReleaseNotes("   "))
+        assertNull(AppUpdateManager.formatReleaseNotes("**Full Changelog**: https://example.com"))
+    }
 }

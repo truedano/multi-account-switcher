@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.3` — 補開 WebView 標準 viewport 設定並修正電腦版／手機版切換邏輯，保留雙指縮放與行動版點擊反應。 / Enable standard WebView viewport settings and keep them across desktop/mobile toggles to preserve pinch-to-zoom and responsive taps.
+> **最新版本 / Latest Release**: `v1.1.4` — 發版時自動將 commit 更新紀錄寫入 GitHub Release，並清理 App 內更新對話框的 Markdown 雜訊。 / Auto-generate release notes from git commits on release and clean up Markdown formatting in the in-app update dialog.
 
 ---
 

@@ -94,7 +94,7 @@ class AppUpdateManager(
                 _uiState.value = UpdateUiState.UpdateAvailable(
                     currentVersion = currentVersion,
                     latestVersion = release.tagName.removePrefix("v").removePrefix("V"),
-                    releaseNotes = release.body?.takeIf { it.isNotBlank() }
+                    releaseNotes = formatReleaseNotes(release.body)
                         ?: context.getString(R.string.update_notes_default),
                     apkUrl = release.apkUrl,
                     apkSize = release.apkSize,
@@ -258,6 +258,29 @@ class AppUpdateManager(
                 if (remotePart < currentPart) return false
             }
             return false
+        }
+
+        fun formatReleaseNotes(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val lines = raw.lines()
+                .map { line ->
+                    var text = line.trim()
+                    if (text.startsWith("#")) {
+                        text = text.trimStart('#').trim()
+                    }
+                    text = text.replace(Regex("""\[([^\]]+)\]\([^)]+\)"""), "$1")
+                    text = text.replace("**", "").replace("__", "")
+                    text = text.replace("`", "")
+                    if (text.startsWith("- ") || text.startsWith("* ")) {
+                        text = "• " + text.substring(2).trim()
+                    }
+                    text
+                }
+                .filter { line ->
+                    line.isNotBlank() &&
+                        !line.startsWith("Full Changelog:", ignoreCase = true)
+                }
+            return lines.joinToString("\n").takeIf { it.isNotBlank() }
         }
 
         fun parseLatestRelease(json: String): GitHubReleaseInfo? {
