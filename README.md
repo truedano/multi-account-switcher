@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.1` — 首頁標題改為紫黃漸層配色。 / Update the home screen title to a purple-to-yellow gradient.
+> **最新版本 / Latest Release**: `v1.1.2` — 修正設定頁返回鍵、啟用網頁雙指縮放與摺疊機切換不重建。 / Fix settings back navigation, enable pinch-to-zoom, and preserve state across foldable screen switches.
 
 ---
 
