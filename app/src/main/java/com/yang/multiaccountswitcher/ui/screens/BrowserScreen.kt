@@ -363,8 +363,8 @@ fun BrowserScreen(
                                     }
                                     webView.settings.apply {
                                         userAgentString = if (nextDesktop) DESKTOP_USER_AGENT else defaultUserAgent
-                                        useWideViewPort = nextDesktop
-                                        loadWithOverviewMode = nextDesktop
+                                        useWideViewPort = true
+                                        loadWithOverviewMode = true
                                     }
                                     isDesktopMode = nextDesktop
                                     webView.reload()
