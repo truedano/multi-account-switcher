@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.5` — 固定 WebView 文字比例為 100%，與 Chrome 顯示一致，避免系統大字體撐爆網頁排版。 / Lock WebView `textZoom` to 100% to match Chrome and prevent system font scaling from breaking page layouts.
+> **最新版本 / Latest Release**: `v1.1.6` — 移除 release 簽章 fallback、強制 CI 驗證簽章憑證指紋並附上 `.sha256`，同時補強自動更新 HTTPS/GitHub 網域白名單與 APK 身分驗證。 / Remove release signing fallback, enforce CI signing certificate fingerprint verification with `.sha256` checksums, and harden updater HTTPS/GitHub host allowlist and APK identity verification.
 
 ---
 
