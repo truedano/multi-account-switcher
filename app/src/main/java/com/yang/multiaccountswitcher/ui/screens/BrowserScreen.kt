@@ -141,7 +141,9 @@ fun BrowserScreen(
     var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
     var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-    var pendingWebPermission by remember { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
+    var pendingWebPermission by remember(account.id) { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
+    var pendingPermissionDialog by remember(account.id) { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
+    val grantedSessionMediaOrigins = remember(account.id) { mutableSetOf<Pair<String, String>>() }
     var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val pendingBlobDownloads = remember(account.id) { ConcurrentHashMap<String, Pair<String, String?>>() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -160,15 +162,26 @@ fun BrowserScreen(
 
     val webPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grantResults ->
+    ) { _ ->
         val pending = pendingWebPermission
         pendingWebPermission = null
         if (pending == null) return@rememberLauncherForActivityResult
         val (request, mapping) = pending
+        val originKey = normalizeOriginKey(request.origin)
         val grantedResources = mapping
-            .filter { (_, androidPerm) -> grantResults[androidPerm] == true }
+            .filter { (_, androidPerm) ->
+                ContextCompat.checkSelfPermission(context, androidPerm) == PackageManager.PERMISSION_GRANTED
+            }
             .map { (webRes, _) -> webRes }
             .toTypedArray()
+        mapping.forEach { (webRes, androidPerm) ->
+            val key = originKey to webRes
+            if (ContextCompat.checkSelfPermission(context, androidPerm) == PackageManager.PERMISSION_GRANTED) {
+                grantedSessionMediaOrigins.add(key)
+            } else {
+                grantedSessionMediaOrigins.remove(key)
+            }
+        }
         if (grantedResources.isNotEmpty()) {
             request.grant(grantedResources)
         } else {
@@ -220,6 +233,8 @@ fun BrowserScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             pendingFileCallback?.onReceiveValue(null)
             pendingFileCallback = null
+            pendingPermissionDialog?.first?.deny()
+            pendingPermissionDialog = null
             pendingWebPermission?.first?.deny()
             pendingWebPermission = null
             pendingDownloadAction = null
@@ -722,10 +737,7 @@ fun BrowserScreen(
                                 override fun onPermissionRequest(request: PermissionRequest?) {
                                     if (request == null) return
                                     val origin = request.origin
-                                    val isTrustedOrigin = origin?.scheme.equals("https", ignoreCase = true) ||
-                                        origin?.host == "127.0.0.1" ||
-                                        origin?.host == "localhost"
-                                    if (!isTrustedOrigin) {
+                                    if (!isTrustedMediaOrigin(origin)) {
                                         request.deny()
                                         return
                                     }
@@ -742,18 +754,26 @@ fun BrowserScreen(
                                         return
                                     }
 
-                                    val missingPermissions = mapping
-                                        .map { it.second }
-                                        .distinct()
-                                        .filter {
-                                            ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
-                                        }
-                                    if (missingPermissions.isEmpty()) {
+                                    val originKey = normalizeOriginKey(origin)
+                                    val allAllowedForSession = mapping.all { (webRes, androidPerm) ->
+                                        (originKey to webRes) in grantedSessionMediaOrigins &&
+                                            ContextCompat.checkSelfPermission(ctx, androidPerm) == PackageManager.PERMISSION_GRANTED
+                                    }
+                                    if (allAllowedForSession) {
                                         request.grant(mapping.map { it.first }.toTypedArray())
                                     } else {
-                                        pendingWebPermission?.first?.deny()
-                                        pendingWebPermission = request to mapping
-                                        webPermissionLauncher.launch(missingPermissions.toTypedArray())
+                                        pendingPermissionDialog?.first?.deny()
+                                        pendingPermissionDialog = request to mapping
+                                    }
+                                }
+
+                                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                                    if (request == null) return
+                                    if (pendingPermissionDialog?.first === request) {
+                                        pendingPermissionDialog = null
+                                    }
+                                    if (pendingWebPermission?.first === request) {
+                                        pendingWebPermission = null
                                     }
                                 }
 
@@ -1000,6 +1020,66 @@ fun BrowserScreen(
         )
     }
 
+    pendingPermissionDialog?.let { (request, mapping) ->
+        val originLabel = normalizeOriginKey(request.origin).ifBlank {
+            request.origin?.toString().orEmpty()
+        }
+        val resourceLabels = mapping.mapNotNull { (webRes, _) ->
+            when (webRes) {
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> stringResource(R.string.browser_media_permission_camera)
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> stringResource(R.string.browser_media_permission_microphone)
+                else -> null
+            }
+        }.distinct().joinToString(" / ")
+
+        AlertDialog(
+            onDismissRequest = {
+                request.deny()
+                pendingPermissionDialog = null
+            },
+            title = { Text(stringResource(R.string.browser_media_permission_title)) },
+            text = {
+                Text(stringResource(R.string.browser_media_permission_body, originLabel, resourceLabels))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingPermissionDialog = null
+                        val originKey = normalizeOriginKey(request.origin)
+                        val missingPermissions = mapping
+                            .map { it.second }
+                            .distinct()
+                            .filter {
+                                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                            }
+                        if (missingPermissions.isEmpty()) {
+                            mapping.forEach { (webRes, _) ->
+                                grantedSessionMediaOrigins.add(originKey to webRes)
+                            }
+                            request.grant(mapping.map { it.first }.toTypedArray())
+                        } else {
+                            pendingWebPermission?.first?.deny()
+                            pendingWebPermission = request to mapping
+                            webPermissionLauncher.launch(missingPermissions.toTypedArray())
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.browser_media_permission_allow))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        request.deny()
+                        pendingPermissionDialog = null
+                    },
+                ) {
+                    Text(stringResource(R.string.browser_media_permission_deny))
+                }
+            },
+        )
+    }
+
     pendingSslError?.let { (handler, failingUrl) ->
         AlertDialog(
             onDismissRequest = {
@@ -1057,6 +1137,26 @@ fun ClearAccountDialog(
             }
         },
     )
+}
+
+internal fun isTrustedMediaOrigin(origin: Uri?): Boolean {
+    if (origin == null) return false
+    val scheme = origin.scheme?.lowercase() ?: return false
+    val host = origin.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+    return when (scheme) {
+        "https" -> true
+        "http" -> host == "localhost" || host == "127.0.0.1"
+        else -> false
+    }
+}
+
+internal fun normalizeOriginKey(origin: Uri?): String {
+    if (origin == null) return ""
+    val scheme = origin.scheme?.lowercase() ?: return ""
+    val host = origin.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return ""
+    val port = origin.port
+    val showPort = port != -1 && !((scheme == "https" && port == 443) || (scheme == "http" && port == 80))
+    return if (showPort) "$scheme://$host:$port" else "$scheme://$host"
 }
 
 private const val BLOB_BRIDGE_NAME = "MasBlobDownloader"

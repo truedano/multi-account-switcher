@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.6` — 移除 release 簽章 fallback、強制 CI 驗證簽章憑證指紋並附上 `.sha256`，同時補強自動更新 HTTPS/GitHub 網域白名單與 APK 身分驗證。 / Remove release signing fallback, enforce CI signing certificate fingerprint verification with `.sha256` checksums, and harden updater HTTPS/GitHub host allowlist and APK identity verification.
+> **最新版本 / Latest Release**: `v1.1.7` — 新增網頁相機／麥克風權限逐站確認（限定當前帳號與單次頁面會話，不跨帳號靜默放行），並修正 `localhost` 協定檢查與混合權限回傳處理。 / Add per-site confirmation for web camera/microphone permissions (scoped to the current account session without silent cross-account grants), tighten `localhost` scheme validation, and fix mixed permission callback handling.
 
 ---
 

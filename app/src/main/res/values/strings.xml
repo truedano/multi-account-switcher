@@ -68,6 +68,12 @@
     <string name="browser_ssl_title">SSL certificate warning</string>
     <string name="browser_ssl_body">This site\'s security certificate is invalid or expired:\n%1$s\n\nFor your safety, we recommend canceling.</string>
     <string name="browser_ssl_proceed">Continue anyway</string>
+    <string name="browser_media_permission_title">Site permission request</string>
+    <string name="browser_media_permission_body">%1$s wants to use: %2$s\n\nAllow for this account in the current session?</string>
+    <string name="browser_media_permission_camera">Camera</string>
+    <string name="browser_media_permission_microphone">Microphone</string>
+    <string name="browser_media_permission_allow">Allow</string>
+    <string name="browser_media_permission_deny">Deny</string>
     <string name="browser_file_chooser_error">Unable to open file picker</string>
     <string name="browser_file_chooser_not_found">No available file picker found</string>
     <string name="browser_download_started">Added to system downloads: %1$s</string>

@@ -68,6 +68,12 @@
     <string name="browser_ssl_title">SSL 憑證警告</string>
     <string name="browser_ssl_body">此網站的安全性憑證無效或已過期：\n%1$s\n\n基於安全考量建議取消連線。</string>
     <string name="browser_ssl_proceed">仍要繼續</string>
+    <string name="browser_media_permission_title">網站權限請求</string>
+    <string name="browser_media_permission_body">%1$s 要求使用：%2$s\n\n是否僅允許此帳號在本次瀏覽期間使用？</string>
+    <string name="browser_media_permission_camera">相機</string>
+    <string name="browser_media_permission_microphone">麥克風</string>
+    <string name="browser_media_permission_allow">允許</string>
+    <string name="browser_media_permission_deny">拒絕</string>
     <string name="browser_file_chooser_error">無法開啟檔案選擇器</string>
     <string name="browser_file_chooser_not_found">找不到可用的檔案選擇器</string>
     <string name="browser_download_started">已加入系統下載：%1$s</string>
