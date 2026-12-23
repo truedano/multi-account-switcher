@@ -101,6 +101,9 @@ object WebViewFactory {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(true)
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
             useWideViewPort = false
             loadWithOverviewMode = false
         }

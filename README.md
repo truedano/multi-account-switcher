@@ -34,6 +34,7 @@
 - **房子圖示**：回到該帳號的起始網址。
 - **重新整理**：重新載入目前網頁。
 - **更多選單（`⋮`）**：可切換 **電腦版／手機版網頁**、**用外部瀏覽器開啟**，或 **清除此帳號資料**（登出）。
+- 支援雙指縮放網頁（隱藏預設縮放浮動鈕），以及摺疊機內外螢幕切換時保持畫面不重建。
 - 支援檔案上傳、圖片貼上、檔案下載，以及網頁語音／相機權限詢問。
 
 ### 5. 效能、安全、備份與自動更新
@@ -77,6 +78,7 @@
 - **Home icon**: Returns to the account's start URL.
 - **Reload icon**: Reloads the current page.
 - **More Menu (`⋮`)**: Toggle **Desktop / Mobile site**, **Open in external browser**, or **Clear this account's data** (sign out).
+- Supports pinch-to-zoom (without floating zoom controls) and keeps the current state when switching between foldable inner/outer screens.
 - Supports file upload, image pasting, file downloads, and microphone/camera prompts for trusted HTTPS sites.
 
 ### 5. Performance, Security, Backup & Auto-Update
