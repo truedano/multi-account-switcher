@@ -106,6 +106,7 @@ object WebViewFactory {
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
+            textZoom = 100
         }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {

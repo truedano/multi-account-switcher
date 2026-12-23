@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.4` — 發版時自動將 commit 更新紀錄寫入 GitHub Release，並清理 App 內更新對話框的 Markdown 雜訊。 / Auto-generate release notes from git commits on release and clean up Markdown formatting in the in-app update dialog.
+> **最新版本 / Latest Release**: `v1.1.5` — 固定 WebView 文字比例為 100%，與 Chrome 顯示一致，避免系統大字體撐爆網頁排版。 / Lock WebView `textZoom` to 100% to match Chrome and prevent system font scaling from breaking page layouts.
 
 ---
 
