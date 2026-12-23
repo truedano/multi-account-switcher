@@ -1,5 +1,6 @@
 package com.yang.multiaccountswitcher.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
@@ -105,6 +106,8 @@ fun SettingsScreen(
     var currentLanguageTag by remember {
         mutableStateOf(normalizeAppLanguageTag(AppCompatDelegate.getApplicationLocales().toLanguageTags()))
     }
+
+    BackHandler(onBack = onBack)
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
