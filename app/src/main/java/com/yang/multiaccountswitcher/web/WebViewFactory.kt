@@ -8,39 +8,81 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 object WebViewFactory {
+    private const val MAX_BLOB_CACHE_ENTRIES = 16
+    private const val MAX_BLOB_CACHE_TOTAL_BYTES = 32L * 1024L * 1024L
+    private const val BLOB_CACHE_TTL_MS = 30_000L
+    private const val BLOB_REVOKED_TTL_MS = 10_000L
+
     val BLOB_INTERCEPTOR_SCRIPT: String = """
         (function() {
+          if (window.top !== window.self) return;
           if (window.__masBlobHookInstalled) return;
           window.__masBlobHookInstalled = true;
+          var MAX_ENTRIES = $MAX_BLOB_CACHE_ENTRIES;
+          var MAX_ENTRY_BYTES = ${DownloadHelper.MAX_INLINE_BYTES};
+          var MAX_TOTAL_BYTES = $MAX_BLOB_CACHE_TOTAL_BYTES;
+          var CACHE_TTL_MS = $BLOB_CACHE_TTL_MS;
+          var REVOKED_TTL_MS = $BLOB_REVOKED_TTL_MS;
           var blobCache = new Map();
           var nameCache = new Map();
           var timers = new Map();
+          var pendingRevoke = new Set();
+          var totalBytes = 0;
           window.__masBlobCache = blobCache;
           window.__masBlobNames = nameCache;
 
           var origCreate = URL.createObjectURL;
           var origRevoke = URL.revokeObjectURL;
 
+          function deleteEntry(url, forceRevoke) {
+            var prev = timers.get(url);
+            if (prev) {
+              clearTimeout(prev);
+              timers.delete(url);
+            }
+            var existing = blobCache.get(url);
+            if (existing) {
+              totalBytes = Math.max(0, totalBytes - (existing.size || 0));
+              blobCache.delete(url);
+            }
+            nameCache.delete(url);
+            var shouldRevoke = forceRevoke || pendingRevoke.has(url);
+            pendingRevoke.delete(url);
+            if (shouldRevoke && typeof origRevoke === 'function') {
+              try { origRevoke.call(URL, url); } catch (_) {}
+            }
+          }
+
           function scheduleCleanup(url, delayMs, shouldRevoke) {
             var prev = timers.get(url);
             if (prev) clearTimeout(prev);
+            if (shouldRevoke) pendingRevoke.add(url);
             var t = setTimeout(function() {
-              timers.delete(url);
-              blobCache.delete(url);
-              nameCache.delete(url);
-              if (shouldRevoke && typeof origRevoke === 'function') {
-                try { origRevoke.call(URL, url); } catch (_) {}
-              }
+              deleteEntry(url, false);
             }, delayMs);
             timers.set(url, t);
+          }
+
+          function evictIfNeeded() {
+            while (blobCache.size > MAX_ENTRIES || totalBytes > MAX_TOTAL_BYTES) {
+              var oldestKey = blobCache.keys().next().value;
+              if (!oldestKey) break;
+              deleteEntry(oldestKey, false);
+            }
           }
 
           if (typeof origCreate === 'function') {
             URL.createObjectURL = function(obj) {
               var url = origCreate.call(URL, obj);
               if (obj && typeof Blob !== 'undefined' && obj instanceof Blob) {
-                blobCache.set(url, obj);
-                scheduleCleanup(url, 120000, false);
+                var size = obj.size || 0;
+                if (size <= MAX_ENTRY_BYTES) {
+                  deleteEntry(url, false);
+                  blobCache.set(url, obj);
+                  totalBytes += size;
+                  evictIfNeeded();
+                  scheduleCleanup(url, CACHE_TTL_MS, false);
+                }
               }
               return url;
             };
@@ -49,7 +91,7 @@ object WebViewFactory {
           if (typeof origRevoke === 'function') {
             URL.revokeObjectURL = function(url) {
               if (blobCache.has(url)) {
-                scheduleCleanup(url, 30000, true);
+                scheduleCleanup(url, REVOKED_TTL_MS, true);
                 return;
               }
               return origRevoke.call(URL, url);
