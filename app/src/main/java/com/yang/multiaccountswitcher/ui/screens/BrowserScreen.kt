@@ -139,7 +139,7 @@ fun BrowserScreen(
     var isDesktopMode by remember(account.id) { mutableStateOf(false) }
     var defaultUserAgent by remember(account.id) { mutableStateOf<String?>(null) }
     var webViewGeneration by remember(account.id) { mutableIntStateOf(0) }
-    var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler, String>?>(null) }
+    var lastNotifiedSslErrorUrl by remember(account.id) { mutableStateOf<String?>(null) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var pendingWebPermission by remember(account.id) { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
     var pendingPermissionDialog by remember(account.id) { mutableStateOf<Pair<PermissionRequest, List<Pair<String, String>>>?>(null) }
@@ -681,7 +681,7 @@ fun BrowserScreen(
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     view?.evaluateJavascript(WebViewFactory.BLOB_INTERCEPTOR_SCRIPT, null)
-                                    if (!url.isNullOrBlank()) {
+                                    if (!url.isNullOrBlank() && url != lastNotifiedSslErrorUrl) {
                                         currentUrl = url
                                         if (UrlPolicy.isPersistableLastUrl(url)) {
                                             onUpdateLastUrl(url)
@@ -694,8 +694,13 @@ fun BrowserScreen(
                                     handler: SslErrorHandler?,
                                     error: SslError?,
                                 ) {
-                                    if (handler == null) return
-                                    pendingSslError = handler to (error?.url.orEmpty())
+                                    handler?.cancel()
+                                    val failingUrl = error?.url.orEmpty()
+                                    if (failingUrl.isNotBlank() && failingUrl != lastNotifiedSslErrorUrl) {
+                                        lastNotifiedSslErrorUrl = failingUrl
+                                        val reason = ctx.getString(sslErrorReasonRes(error?.primaryError))
+                                        onMessage(UiText.Resource(R.string.browser_ssl_blocked, reason, failingUrl))
+                                    }
                                 }
                             }
 
@@ -1079,39 +1084,6 @@ fun BrowserScreen(
             },
         )
     }
-
-    pendingSslError?.let { (handler, failingUrl) ->
-        AlertDialog(
-            onDismissRequest = {
-                handler.cancel()
-                pendingSslError = null
-            },
-            title = { Text(stringResource(R.string.browser_ssl_title)) },
-            text = {
-                Text(stringResource(R.string.browser_ssl_body, failingUrl))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        handler.proceed()
-                        pendingSslError = null
-                    },
-                ) {
-                    Text(stringResource(R.string.browser_ssl_proceed))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        handler.cancel()
-                        pendingSslError = null
-                    },
-                ) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -1137,6 +1109,16 @@ fun ClearAccountDialog(
             }
         },
     )
+}
+
+internal fun sslErrorReasonRes(primaryError: Int?): Int = when (primaryError) {
+    SslError.SSL_EXPIRED -> R.string.browser_ssl_reason_expired
+    SslError.SSL_NOTYETVALID -> R.string.browser_ssl_reason_not_yet_valid
+    SslError.SSL_IDMISMATCH -> R.string.browser_ssl_reason_id_mismatch
+    SslError.SSL_UNTRUSTED -> R.string.browser_ssl_reason_untrusted
+    SslError.SSL_DATE_INVALID -> R.string.browser_ssl_reason_date_invalid
+    SslError.SSL_INVALID -> R.string.browser_ssl_reason_invalid
+    else -> R.string.browser_ssl_reason_invalid
 }
 
 internal fun isTrustedMediaOrigin(origin: Uri?): Boolean {

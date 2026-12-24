@@ -65,9 +65,13 @@
     <string name="browser_go_to_settings">前往設定</string>
     <string name="browser_switcher_title">快速切換帳號</string>
     <string name="browser_current_account_cd">目前帳號</string>
-    <string name="browser_ssl_title">SSL 憑證警告</string>
-    <string name="browser_ssl_body">此網站的安全性憑證無效或已過期：\n%1$s\n\n基於安全考量建議取消連線。</string>
-    <string name="browser_ssl_proceed">仍要繼續</string>
+    <string name="browser_ssl_blocked">已封鎖不安全連線（%1$s）：%2$s</string>
+    <string name="browser_ssl_reason_expired">憑證已過期</string>
+    <string name="browser_ssl_reason_not_yet_valid">憑證尚未生效</string>
+    <string name="browser_ssl_reason_id_mismatch">憑證網域不符</string>
+    <string name="browser_ssl_reason_untrusted">不受信任的憑證發行者</string>
+    <string name="browser_ssl_reason_date_invalid">憑證日期無效</string>
+    <string name="browser_ssl_reason_invalid">憑證無效</string>
     <string name="browser_media_permission_title">網站權限請求</string>
     <string name="browser_media_permission_body">%1$s 要求使用：%2$s\n\n是否僅允許此帳號在本次瀏覽期間使用？</string>
     <string name="browser_media_permission_camera">相機</string>
