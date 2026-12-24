@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.7` — 新增網頁相機／麥克風權限逐站確認（限定當前帳號與單次頁面會話，不跨帳號靜默放行），並修正 `localhost` 協定檢查與混合權限回傳處理。 / Add per-site confirmation for web camera/microphone permissions (scoped to the current account session without silent cross-account grants), tighten `localhost` scheme validation, and fix mixed permission callback handling.
+> **最新版本 / Latest Release**: `v1.1.8` — 移除 SSL 憑證錯誤略過並顯示具體阻擋原因、開啟 App 鎖時套用 `FLAG_SECURE` 與 fail-closed、限制 Blob 攔截腳本僅作用於 top frame 並加上快取上限，並補充帳號隔離不等於防關聯的邊界說明。 / Block SSL certificate errors unconditionally with specific reasons, enable `FLAG_SECURE` and fail-closed handling when App Lock is active, scope the blob interceptor to the top frame with bounded cache limits, and document that profile isolation does not prevent cross-account fingerprinting/association.
 
 ---
 
@@ -45,6 +45,8 @@
 - 下載完成後點選 **「立即安裝」**（首次需允許「安裝未知應用程式」），即可原地更新且保留所有登入狀態。
 
 > **提醒**：若畫面顯示「裝置尚未支援多帳號隔離」，請至 Google Play 商店更新 **Android System WebView** 後重開 App。
+>
+> **隔離邊界說明**：本 App 透過 `ProfileStore` 隔離各帳號的 Cookie、WebStorage 與快取，**不等於防關聯／防多開偵測**；IP、螢幕參數、WebGL／Canvas 指紋、User-Agent、時區與系統字體仍為共用。
 
 ---
 
@@ -89,3 +91,5 @@
 - After downloading, tap **Install now** (allow "Install unknown apps" on first use) to update in place while keeping all logins intact.
 
 > **Note**: If the app says multi-profile isolation is unsupported, update **Android System WebView** from the Google Play Store and reopen the app.
+>
+> **Isolation Scope**: Multi-profile isolation separates cookies, WebStorage, and cache per account via `ProfileStore`, but it **does not prevent account association or fingerprinting**. IP address, screen metrics, WebGL/Canvas fingerprints, User-Agent, timezone, and system fonts remain shared across accounts.
