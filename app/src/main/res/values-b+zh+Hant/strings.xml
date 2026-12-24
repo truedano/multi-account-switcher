@@ -23,6 +23,11 @@
     <string name="account_banner_missing_url_body">點此或右上角「設定」輸入要登入的服務網址，即可開始使用。</string>
     <string name="account_filter_all">全部 (%1$d)</string>
     <string name="account_filter_group">%1$s (%2$d)</string>
+    <string name="account_grouping_flat">平鋪</string>
+    <string name="account_grouping_by_group">按性質</string>
+    <string name="account_grouping_by_service">按網站</string>
+    <string name="account_section_ungrouped">未分類</string>
+    <string name="account_section_no_url">未設定網址</string>
     <string name="account_more_actions_cd">更多操作 %1$s</string>
     <string name="account_menu_edit">編輯帳號</string>
     <string name="account_menu_clear">清除登入資料</string>

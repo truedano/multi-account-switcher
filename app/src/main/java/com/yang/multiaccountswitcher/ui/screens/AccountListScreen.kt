@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -84,6 +85,8 @@ import com.yang.multiaccountswitcher.BuildConfig
 import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.domain.AccountGrouping
+import com.yang.multiaccountswitcher.domain.AccountGroupingMode
 import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.theme.AppTheme
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
@@ -122,6 +125,8 @@ fun AccountListScreen(
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var groupingMode by remember { mutableStateOf(AccountGroupingMode.NONE) }
+    var collapsedSections by remember(groupingMode) { mutableStateOf(emptySet<String>()) }
     val searchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(searchExpanded) {
@@ -148,6 +153,9 @@ fun AccountListScreen(
                 account.note.orEmpty().contains(normalizedQuery, ignoreCase = true)
             groupMatch && queryMatch
         }
+    }
+    val sections = remember(filteredAccounts, settings.globalStartUrl, groupingMode) {
+        AccountGrouping.buildSections(filteredAccounts, settings.globalStartUrl, groupingMode)
     }
 
     val listState = rememberLazyListState()
@@ -360,7 +368,47 @@ fun AccountListScreen(
                 }
             }
 
-            if (availableGroups.isNotEmpty()) {
+            item(key = "grouping_mode_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        AccountGroupingMode.NONE to R.string.account_grouping_flat,
+                        AccountGroupingMode.BY_GROUP to R.string.account_grouping_by_group,
+                        AccountGroupingMode.BY_SERVICE to R.string.account_grouping_by_service,
+                    ).forEach { (mode, labelRes) ->
+                        val isSelected = groupingMode == mode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                groupingMode = mode
+                                if (mode != AccountGroupingMode.NONE) {
+                                    selectedGroup = null
+                                }
+                            },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = Color.Transparent,
+                            ),
+                            label = { Text(stringResource(labelRes)) },
+                        )
+                    }
+                }
+            }
+
+            if (groupingMode == AccountGroupingMode.NONE && availableGroups.isNotEmpty()) {
                 item(key = "group_filter_bar") {
                     Row(
                         modifier = Modifier
@@ -412,10 +460,77 @@ fun AccountListScreen(
                 }
             }
 
-            items(
-                items = workingList,
-                key = { account -> account.id },
-            ) { account ->
+            val displayItems = if (groupingMode == AccountGroupingMode.NONE) {
+                listOf(null to workingList)
+            } else {
+                sections.map { section ->
+                    val isCollapsed = normalizedQuery.isEmpty() && section.key in collapsedSections
+                    section to if (isCollapsed) emptyList() else section.accounts
+                }
+            }
+
+            displayItems.forEach { (section, sectionAccounts) ->
+                if (section != null) {
+                    val isCollapsed = normalizedQuery.isEmpty() && section.key in collapsedSections
+                    item(key = "section:${section.key}") {
+                        val fallbackLabel = stringResource(
+                            if (groupingMode == AccountGroupingMode.BY_SERVICE) {
+                                R.string.account_section_no_url
+                            } else {
+                                R.string.account_section_ungrouped
+                            },
+                        )
+                        val title = section.label ?: fallbackLabel
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .clickable(enabled = normalizedQuery.isEmpty()) {
+                                    collapsedSections = if (section.key in collapsedSections) {
+                                        collapsedSections - section.key
+                                    } else {
+                                        collapsedSections + section.key
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.graphicsLayer {
+                                    rotationZ = if (isCollapsed) -90f else 0f
+                                },
+                            )
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = section.accounts.size.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                items(
+                    items = sectionAccounts,
+                    key = { account -> account.id },
+                ) { account ->
                 val isDragging = draggingId == account.id
                 val currentLayoutOffset = listState.layoutInfo.visibleItemsInfo
                     .firstOrNull { it.key == account.id }?.offset?.toFloat() ?: 0f
@@ -541,7 +656,8 @@ fun AccountListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("account_card_${account.id}")
-                                .pointerInput(account.id) {
+                                .pointerInput(account.id, groupingMode) {
+                                    if (groupingMode != AccountGroupingMode.NONE) return@pointerInput
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             val info = listState.layoutInfo.visibleItemsInfo
@@ -716,6 +832,7 @@ fun AccountListScreen(
                         }
                     }
                 }
+            }
             }
         }
         }

@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.8` — 移除 SSL 憑證錯誤略過並顯示具體阻擋原因、開啟 App 鎖時套用 `FLAG_SECURE` 與 fail-closed、限制 Blob 攔截腳本僅作用於 top frame 並加上快取上限，並補充帳號隔離不等於防關聯的邊界說明。 / Block SSL certificate errors unconditionally with specific reasons, enable `FLAG_SECURE` and fail-closed handling when App Lock is active, scope the blob interceptor to the top frame with bounded cache limits, and document that profile isolation does not prevent cross-account fingerprinting/association.
+> **最新版本 / Latest Release**: `v1.1.9` — 新增帳號列表「平鋪／按性質／按網站」檢視切換與可收合區段，自動識別常見網站（IG、Threads、FB、YT 等）。 / Add Flat / By group / By site view toggle with collapsible sections and automatic service detection (IG, Threads, FB, YT, etc.).
 
 ---
 
@@ -27,7 +27,7 @@
   - **編輯帳號**：修改名稱、分群、備註（請勿存明文密碼），或一鍵套用常用網址作為專屬網址。
   - **清除登入資料**：登出該帳號，但保留槽位。
   - **刪除帳號槽位**：移除整個槽位與該帳號所有資料。
-- **搜尋與分群篩選**：點擊右上角放大鏡可即時搜尋名稱、群組、網址與備註；為帳號設定分群後，首頁上方會出現群組標籤可快速篩選。
+- **搜尋與分群檢視**：點擊右上角放大鏡可即時搜尋名稱、群組、網址與備註；首頁可切換 **「平鋪／按性質／按網站」** 檢視，自動依網址歸類 IG、Threads、FB、YT 等並支援收合區段。
 
 ### 4. 瀏覽與工具列
 - **返回鍵**：有上一頁時先回網頁上一頁，沒有才回到帳號列表。
@@ -73,7 +73,7 @@
   - **Edit account**: Rename, assign a group, add a note (do not store plaintext passwords), or tap a saved URL preset as its start page.
   - **Clear login data**: Sign out while keeping the slot.
   - **Delete account slot**: Remove the slot and all of its data.
-- **Search & Groups**: Tap the search icon to filter by name, group, URL, or note. Assign a group name to show filter chips at the top of the list.
+- **Search & Grouping Views**: Tap the search icon to filter by name, group, URL, or note. Switch between **Flat / By group / By site** views with collapsible sections and automatic detection for IG, Threads, FB, YT, and more.
 
 ### 4. Browsing Controls
 - **Back button**: Goes back in web history first; returns to the account list when at the first page.

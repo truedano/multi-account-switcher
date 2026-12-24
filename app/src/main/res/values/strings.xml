@@ -23,6 +23,11 @@
     <string name="account_banner_missing_url_body">Tap here or open Settings to enter the service URL to get started.</string>
     <string name="account_filter_all">All (%1$d)</string>
     <string name="account_filter_group">%1$s (%2$d)</string>
+    <string name="account_grouping_flat">Flat</string>
+    <string name="account_grouping_by_group">By group</string>
+    <string name="account_grouping_by_service">By site</string>
+    <string name="account_section_ungrouped">Ungrouped</string>
+    <string name="account_section_no_url">No URL</string>
     <string name="account_more_actions_cd">More actions for %1$s</string>
     <string name="account_menu_edit">Edit account</string>
     <string name="account_menu_clear">Clear login data</string>
