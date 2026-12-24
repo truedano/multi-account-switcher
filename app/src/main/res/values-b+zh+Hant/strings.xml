@@ -121,6 +121,8 @@
     <string name="app_lock_unlock_button">解鎖</string>
     <string name="app_lock_prompt_title">解鎖多帳號切換</string>
     <string name="app_lock_prompt_subtitle">請驗證身分以繼續使用</string>
+    <string name="app_lock_unavailable_message">無法驗證身分：裝置未設定螢幕鎖定或生物辨識暫時不可用。請先至系統安全設定啟用後再重試。</string>
+    <string name="app_lock_open_security_settings">前往安全設定</string>
     <string name="settings_backup_description">只匯出／匯入帳號名稱、分群、順序與常用網址；不包含任何登入狀態、Cookie 或密碼，可安心轉移至新手機。</string>
     <string name="settings_backup_export_button">匯出設定</string>
     <string name="settings_backup_import_button">匯入設定</string>

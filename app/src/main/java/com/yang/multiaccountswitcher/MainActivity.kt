@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -19,10 +21,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -42,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -126,22 +131,34 @@ class MainActivity : AppCompatActivity() {
             val updateState by updateManager.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
             var isUnlocked by remember { mutableStateOf(false) }
+            var appLockUnavailable by remember { mutableStateOf(false) }
             var lastBackgroundAt by remember { mutableLongStateOf(0L) }
+
+            LaunchedEffect(state.settings.appLockEnabled) {
+                if (state.settings.appLockEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    appLockUnavailable = false
+                }
+            }
 
             fun triggerAppUnlock() {
                 val authenticator = BiometricManager.Authenticators.BIOMETRIC_WEAK or
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL
                 val canAuth = BiometricManager.from(this@MainActivity).canAuthenticate(authenticator)
                 if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-                    isUnlocked = true
+                    appLockUnavailable = true
                     return
                 }
+                appLockUnavailable = false
                 val prompt = BiometricPrompt(
                     this@MainActivity,
                     ContextCompat.getMainExecutor(this@MainActivity),
                     object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                             isUnlocked = true
+                            appLockUnavailable = false
                         }
                     },
                 )
@@ -275,7 +292,8 @@ class MainActivity : AppCompatActivity() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .systemBarsPadding(),
+                                    .systemBarsPadding()
+                                    .padding(horizontal = 24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(
@@ -287,8 +305,27 @@ class MainActivity : AppCompatActivity() {
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                     )
+                                    if (appLockUnavailable) {
+                                        Text(
+                                            text = stringResource(R.string.app_lock_unavailable_message),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                     Button(onClick = ::triggerAppUnlock) {
                                         Text(stringResource(R.string.app_lock_unlock_button))
+                                    }
+                                    if (appLockUnavailable) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                runCatching {
+                                                    startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                                }
+                                            },
+                                        ) {
+                                            Text(stringResource(R.string.app_lock_open_security_settings))
+                                        }
                                     }
                                 }
                             }

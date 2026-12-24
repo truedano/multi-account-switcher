@@ -121,6 +121,8 @@
     <string name="app_lock_unlock_button">Unlock</string>
     <string name="app_lock_prompt_title">Unlock Multi-Account Switcher</string>
     <string name="app_lock_prompt_subtitle">Verify your identity to continue</string>
+    <string name="app_lock_unavailable_message">Cannot verify identity because no screen lock or biometric authentication is available. Enable it in system settings and try again.</string>
+    <string name="app_lock_open_security_settings">Open security settings</string>
     <string name="settings_backup_description">Exports and imports only account names, groups, order, and saved URLs. No login sessions, cookies, or passwords are included.</string>
     <string name="settings_backup_export_button">Export</string>
     <string name="settings_backup_import_button">Import</string>
