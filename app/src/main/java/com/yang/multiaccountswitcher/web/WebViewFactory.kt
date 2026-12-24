@@ -9,9 +9,9 @@ import androidx.webkit.WebViewFeature
 
 object WebViewFactory {
     private const val MAX_BLOB_CACHE_ENTRIES = 16
-    private const val MAX_BLOB_CACHE_TOTAL_BYTES = 32L * 1024L * 1024L
-    private const val BLOB_CACHE_TTL_MS = 30_000L
-    private const val BLOB_REVOKED_TTL_MS = 10_000L
+    private const val MAX_BLOB_CACHE_TOTAL_BYTES = 256L * 1024L * 1024L
+    private const val BLOB_CACHE_TTL_MS = 120_000L
+    private const val BLOB_REVOKED_TTL_MS = 30_000L
 
     val BLOB_INTERCEPTOR_SCRIPT: String = """
         (function() {
@@ -19,7 +19,7 @@ object WebViewFactory {
           if (window.__masBlobHookInstalled) return;
           window.__masBlobHookInstalled = true;
           var MAX_ENTRIES = $MAX_BLOB_CACHE_ENTRIES;
-          var MAX_ENTRY_BYTES = ${DownloadHelper.MAX_INLINE_BYTES};
+          var MAX_ENTRY_BYTES = ${DownloadHelper.MAX_BLOB_STREAM_BYTES};
           var MAX_TOTAL_BYTES = $MAX_BLOB_CACHE_TOTAL_BYTES;
           var CACHE_TTL_MS = $BLOB_CACHE_TTL_MS;
           var REVOKED_TTL_MS = $BLOB_REVOKED_TTL_MS;

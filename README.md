@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.9` — 新增帳號列表「平鋪／按性質／按網站」檢視切換與可收合區段，自動識別常見網站（IG、Threads、FB、YT 等）。 / Add Flat / By group / By site view toggle with collapsible sections and automatic service detection (IG, Threads, FB, YT, etc.).
+> **最新版本 / Latest Release**: `v1.1.10` — 改以 1 MB 分塊串流支援大影片 `blob:` 下載（上限 256 MB、防止 OOM），並補齊累計寫入上限、單塊驗證、`requestId` 單次消耗與執行緒同步防護。 / Stream large `blob:` video downloads in 1 MB chunks (up to 256 MB, avoiding OOM) with cumulative byte limits, chunk validation, single-use `requestId`, and synchronized stream handling.
 
 ---
 

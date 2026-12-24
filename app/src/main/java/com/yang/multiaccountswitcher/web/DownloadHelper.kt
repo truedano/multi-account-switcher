@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.domain.UrlPolicy
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 
 data class EnqueuedDownload(
     val downloadId: Long,
@@ -46,9 +48,144 @@ sealed interface DownloadStatusResult {
     ) : DownloadStatusResult
 }
 
+class BlobDownloadStream(
+    val filename: String,
+    val uri: Uri,
+    val mimeType: String,
+    private val outputStream: OutputStream,
+    private val resolver: ContentResolver?,
+    private val file: File?,
+    private val maxBytes: Long = DownloadHelper.MAX_BLOB_STREAM_BYTES,
+) {
+    private var closed = false
+    private var bytesWritten = 0L
+
+    @Synchronized
+    fun writeBase64Chunk(base64Chunk: String) {
+        check(!closed) { "Stream already closed" }
+        require(base64Chunk.length <= DownloadHelper.BLOB_CHUNK_BYTES * 2) {
+            "Chunk exceeds maximum allowed size"
+        }
+        val bytes = Base64.decode(base64Chunk, Base64.DEFAULT)
+        require(bytesWritten + bytes.size.toLong() <= maxBytes) {
+            "Download exceeds maximum allowed size"
+        }
+        outputStream.write(bytes)
+        bytesWritten += bytes.size.toLong()
+    }
+
+    @Synchronized
+    fun finish(): SavedDownload {
+        check(!closed) { "Stream already closed" }
+        closed = true
+        outputStream.flush()
+        outputStream.close()
+        if (resolver != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(uri, values, null, null)
+        }
+        return SavedDownload(filename = filename, uri = uri, mimeType = mimeType)
+    }
+
+    @Synchronized
+    fun abort() {
+        if (closed) return
+        closed = true
+        runCatching { outputStream.close() }
+        if (resolver != null) {
+            runCatching { resolver?.delete(uri, null, null) }
+        } else if (file != null) {
+            runCatching { file?.delete() }
+        }
+    }
+}
+
 object DownloadHelper {
     const val MAX_INLINE_BYTES = 20L * 1024L * 1024L
     const val MAX_INLINE_MB = 20
+    const val MAX_BLOB_STREAM_BYTES = 256L * 1024L * 1024L
+    const val MAX_BLOB_STREAM_MB = 256
+    const val BLOB_CHUNK_BYTES = 1024 * 1024
+
+    fun openBlobDownloadStream(
+        context: Context,
+        suggestedFilename: String?,
+        fallbackMimeType: String?,
+    ): Result<BlobDownloadStream> {
+        return runCatching {
+            if (!hasLegacyStoragePermission(context)) {
+                error(context.getString(R.string.browser_download_permission_denied))
+            }
+            val mimeType = fallbackMimeType
+                ?.substringBefore(';')
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "application/octet-stream"
+            val baseName = suggestedFilename?.takeIf { it.isNotBlank() } ?: "download"
+            val filename = UrlPolicy.guessDownloadFilename(
+                url = "https://local/$baseName",
+                contentDisposition = null,
+                mimeType = mimeType,
+                extensionProvider = { mime ->
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                },
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val insertedUri = checkNotNull(
+                    resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values),
+                ) {
+                    "Failed to create download entry"
+                }
+                val out = try {
+                    resolver.openOutputStream(insertedUri) ?: error("Failed to open output stream")
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(insertedUri, null, null) }
+                    throw e
+                }
+                BlobDownloadStream(
+                    filename = filename,
+                    uri = insertedUri,
+                    mimeType = mimeType,
+                    outputStream = out,
+                    resolver = resolver,
+                    file = null,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                dir.mkdirs()
+                val target = uniqueFileIn(dir, filename)
+                val out = FileOutputStream(target)
+                val uri = try {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        target,
+                    )
+                } catch (e: Exception) {
+                    runCatching { out.close() }
+                    runCatching { target.delete() }
+                    throw e
+                }
+                BlobDownloadStream(
+                    filename = filename,
+                    uri = uri,
+                    mimeType = mimeType,
+                    outputStream = out,
+                    resolver = null,
+                    file = target,
+                )
+            }
+        }
+    }
 
     fun hasLegacyStoragePermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return true

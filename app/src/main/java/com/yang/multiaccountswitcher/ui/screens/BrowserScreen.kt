@@ -95,6 +95,7 @@ import com.yang.multiaccountswitcher.ui.theme.AppTheme
 import com.yang.multiaccountswitcher.ui.theme.WarmGreen
 import com.yang.multiaccountswitcher.ui.theme.accountBadgeColor
 import com.yang.multiaccountswitcher.ui.theme.compactUrlLabel
+import com.yang.multiaccountswitcher.web.BlobDownloadStream
 import com.yang.multiaccountswitcher.web.DownloadHelper
 import com.yang.multiaccountswitcher.web.ExternalLinkHandler
 import com.yang.multiaccountswitcher.web.ExternalOpenFailure
@@ -146,6 +147,7 @@ fun BrowserScreen(
     val grantedSessionMediaOrigins = remember(account.id) { mutableSetOf<Pair<String, String>>() }
     var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val pendingBlobDownloads = remember(account.id) { ConcurrentHashMap<String, Pair<String, String?>>() }
+    val activeBlobStreams = remember(account.id) { ConcurrentHashMap<String, BlobDownloadStream>() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
@@ -239,6 +241,8 @@ fun BrowserScreen(
             pendingWebPermission = null
             pendingDownloadAction = null
             pendingBlobDownloads.clear()
+            activeBlobStreams.values.forEach { it.abort() }
+            activeBlobStreams.clear()
             profileManager.flushCookies(account.id)
             val urlNow = webViewRef?.url
             if (UrlPolicy.isPersistableLastUrl(urlNow)) {
@@ -514,7 +518,8 @@ fun BrowserScreen(
                                         onMessage(UiText.Resource(R.string.browser_download_saving, filename))
                                         val escapedUrl = org.json.JSONObject.quote(url)
                                         val escapedId = org.json.JSONObject.quote(requestId)
-                                        val maxBytes = DownloadHelper.MAX_INLINE_BYTES
+                                        val maxBytes = DownloadHelper.MAX_BLOB_STREAM_BYTES
+                                        val chunkBytes = DownloadHelper.BLOB_CHUNK_BYTES
                                         val script = """
                                             (function() {
                                               var bridge = window.$BLOB_BRIDGE_NAME;
@@ -522,6 +527,7 @@ fun BrowserScreen(
                                               var url = $escapedUrl;
                                               var requestId = $escapedId;
                                               var maxBytes = $maxBytes;
+                                              var chunkSize = $chunkBytes;
                                               var blobMap = window.__masBlobCache;
                                               var nameMap = window.__masBlobNames;
                                               var cachedName = nameMap ? (nameMap.get(url) || '') : '';
@@ -535,18 +541,37 @@ fun BrowserScreen(
                                                   bridge.onBlobError(requestId, 'too_large');
                                                   return;
                                                 }
-                                                var reader = new FileReader();
-                                                reader.onloadend = function() {
-                                                  if (reader.result) {
-                                                    bridge.saveBlobData(requestId, String(reader.result), cachedName, b.type || '');
-                                                  } else {
-                                                    bridge.onBlobError(requestId, 'empty');
+                                                if (!bridge.startBlobStream(requestId, cachedName, b.type || '', b.size)) {
+                                                  return;
+                                                }
+                                                var offset = 0;
+                                                function readNext() {
+                                                  if (offset >= b.size) {
+                                                    bridge.finishBlobStream(requestId);
+                                                    return;
                                                   }
-                                                };
-                                                reader.onerror = function() {
-                                                  bridge.onBlobError(requestId, 'read_error');
-                                                };
-                                                reader.readAsDataURL(b);
+                                                  var slice = b.slice(offset, Math.min(offset + chunkSize, b.size));
+                                                  var reader = new FileReader();
+                                                  reader.onloadend = function() {
+                                                    var dataUrl = reader.result ? String(reader.result) : '';
+                                                    var comma = dataUrl.indexOf(',');
+                                                    if (comma < 0) {
+                                                      bridge.onBlobError(requestId, 'read_error');
+                                                      return;
+                                                    }
+                                                    var base64Chunk = dataUrl.substring(comma + 1);
+                                                    if (!bridge.writeBlobChunk(requestId, base64Chunk)) {
+                                                      return;
+                                                    }
+                                                    offset += slice.size;
+                                                    readNext();
+                                                  };
+                                                  reader.onerror = function() {
+                                                    bridge.onBlobError(requestId, 'read_error');
+                                                  };
+                                                  reader.readAsDataURL(slice);
+                                                }
+                                                readNext();
                                               }
 
                                               var cached = blobMap ? blobMap.get(url) : null;
@@ -616,27 +641,71 @@ fun BrowserScreen(
                                 webView.addJavascriptInterface(
                                     object {
                                         @JavascriptInterface
-                                        fun saveBlobData(
+                                        fun startBlobStream(
                                             requestId: String,
-                                            dataUrl: String,
                                             suggestedName: String?,
                                             detectedMime: String?,
-                                        ) {
-                                            val pending = pendingBlobDownloads.remove(requestId) ?: return
+                                            totalSize: Long,
+                                        ): Boolean {
+                                            val pending = pendingBlobDownloads.remove(requestId) ?: return false
+                                            if (totalSize < 0L || totalSize > DownloadHelper.MAX_BLOB_STREAM_BYTES) {
+                                                mainHandler.post {
+                                                    val detail = ctx.getString(
+                                                        R.string.browser_download_too_large,
+                                                        DownloadHelper.MAX_BLOB_STREAM_MB,
+                                                    )
+                                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                                }
+                                                return false
+                                            }
                                             val (fallbackName, fallbackMime) = pending
                                             val finalName = suggestedName?.takeIf { it.isNotBlank() } ?: fallbackName
                                             val finalMime = detectedMime?.takeIf { it.isNotBlank() } ?: fallbackMime
-                                            val result = DownloadHelper.saveDataUrlToDownloads(
+                                            val stream = DownloadHelper.openBlobDownloadStream(
                                                 context = ctx,
-                                                dataUrl = dataUrl,
                                                 suggestedFilename = finalName,
                                                 fallbackMimeType = finalMime,
-                                            )
+                                            ).getOrElse { err ->
+                                                mainHandler.post {
+                                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                                }
+                                                return false
+                                            }
+                                            activeBlobStreams.put(requestId, stream)?.abort()
+                                            return true
+                                        }
+
+                                        @JavascriptInterface
+                                        fun writeBlobChunk(requestId: String, base64Chunk: String): Boolean {
+                                            val stream = activeBlobStreams[requestId] ?: return false
+                                            return try {
+                                                stream.writeBase64Chunk(base64Chunk)
+                                                true
+                                            } catch (err: Exception) {
+                                                activeBlobStreams.remove(requestId)?.abort()
+                                                pendingBlobDownloads.remove(requestId)
+                                                mainHandler.post {
+                                                    val detail = err.message ?: ctx.getString(R.string.download_error_unknown)
+                                                    onMessage(UiText.Resource(R.string.browser_download_failed, detail))
+                                                }
+                                                false
+                                            }
+                                        }
+
+                                        @JavascriptInterface
+                                        fun finishBlobStream(requestId: String) {
+                                            pendingBlobDownloads.remove(requestId)
+                                            val stream = activeBlobStreams.remove(requestId) ?: return
+                                            val result = runCatching { stream.finish() }
+                                            if (result.isFailure) {
+                                                stream.abort()
+                                            }
                                             mainHandler.post {
                                                 result.onSuccess { saved ->
                                                     notifySavedDownload(saved)
                                                 }.onFailure { err ->
-                                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                                    val detail = err.message ?: ctx.getString(R.string.download_error_unknown)
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
                                             }
@@ -644,12 +713,15 @@ fun BrowserScreen(
 
                                         @JavascriptInterface
                                         fun onBlobError(requestId: String, reason: String?) {
-                                            pendingBlobDownloads.remove(requestId) ?: return
+                                            val stream = activeBlobStreams.remove(requestId)
+                                            val removed = pendingBlobDownloads.remove(requestId)
+                                            stream?.abort()
+                                            if (stream == null && removed == null) return
                                             mainHandler.post {
                                                 val detail = if (reason == "too_large") {
                                                     ctx.getString(
                                                         R.string.browser_download_too_large,
-                                                        DownloadHelper.MAX_INLINE_MB,
+                                                        DownloadHelper.MAX_BLOB_STREAM_MB,
                                                     )
                                                 } else {
                                                     reason?.takeIf { it.isNotBlank() }
