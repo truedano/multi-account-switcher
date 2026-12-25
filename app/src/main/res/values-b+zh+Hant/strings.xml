@@ -90,6 +90,8 @@
     <string name="browser_download_completed">下載完成：%1$s</string>
     <string name="browser_download_open">開啟</string>
     <string name="browser_download_open_failed">無法開啟檔案，請至「下載」資料夾查看</string>
+    <string name="browser_download_http_external">不安全的 HTTP 下載：%1$s</string>
+    <string name="browser_download_open_external">外部開啟</string>
     <string name="browser_download_failed">下載失敗：%1$s</string>
     <string name="browser_download_unsupported">不支援此下載方式</string>
     <string name="browser_download_permission_denied">需要儲存權限才能下載檔案</string>

@@ -241,7 +241,7 @@ object DownloadHelper {
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
 
-                if (profileManager.isMultiProfileSupported()) {
+                if (scheme == "https" && profileManager.isMultiProfileSupported()) {
                     val cookie = profileManager.getOrCreateProfile(accountId).cookieManager.getCookie(url)
                     if (!cookie.isNullOrBlank()) {
                         addRequestHeader("Cookie", cookie)

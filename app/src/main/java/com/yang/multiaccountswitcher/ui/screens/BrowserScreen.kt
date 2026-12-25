@@ -615,6 +615,20 @@ fun BrowserScreen(
                                         return@startDownloadWithPermission
                                     }
 
+                                    if (lower.startsWith("http://")) {
+                                        val filename = DownloadHelper.guessFilename(url, contentDisposition, mimeType)
+                                        onMessageWithAction(
+                                            UiText.Resource(R.string.browser_download_http_external, filename),
+                                            UiText.Resource(R.string.browser_download_open_external),
+                                        ) {
+                                            val openResult = ExternalLinkHandler.openExternal(ctx, url)
+                                            if (openResult is ExternalOpenResult.Failed) {
+                                                onMessage(openResult.failure.toUiText())
+                                            }
+                                        }
+                                        return@startDownloadWithPermission
+                                    }
+
                                     val result = DownloadHelper.enqueue(
                                         context = ctx,
                                         accountId = account.id,
@@ -747,6 +761,7 @@ fun BrowserScreen(
                                         url = url,
                                         isForMainFrame = request.isForMainFrame,
                                         targetWebView = view,
+                                        onMessageWithAction = onMessageWithAction,
                                         onMessage = onMessage,
                                     )
                                 }
@@ -886,6 +901,7 @@ fun BrowserScreen(
                                                         url = url,
                                                         isForMainFrame = true,
                                                         targetWebView = view,
+                                                        onMessageWithAction = onMessageWithAction,
                                                         onMessage = onMessage,
                                                     )
                                                     if (!handledExternally) {
@@ -1222,8 +1238,23 @@ private fun handleUrlAction(
     url: String,
     isForMainFrame: Boolean,
     targetWebView: WebView?,
+    onMessageWithAction: (UiText, UiText, () -> Unit) -> Unit,
     onMessage: (UiText) -> Unit,
 ): Boolean {
+    if (isForMainFrame && url.trim().startsWith("http://", ignoreCase = true)) {
+        val label = DownloadHelper.guessFilename(url, contentDisposition = null, mimeType = null)
+        onMessageWithAction(
+            UiText.Resource(R.string.browser_download_http_external, label),
+            UiText.Resource(R.string.browser_download_open_external),
+        ) {
+            val result = ExternalLinkHandler.openExternal(context, url)
+            if (result is ExternalOpenResult.Failed) {
+                onMessage(result.failure.toUiText())
+            }
+        }
+        return true
+    }
+
     return when (val action = UrlPolicy.classify(url)) {
         is UrlAction.OpenInApp -> false
         is UrlAction.OpenExternal -> {

@@ -90,6 +90,8 @@
     <string name="browser_download_completed">Download complete: %1$s</string>
     <string name="browser_download_open">Open</string>
     <string name="browser_download_open_failed">Unable to open file. Check your Downloads folder.</string>
+    <string name="browser_download_http_external">Insecure HTTP download: %1$s</string>
+    <string name="browser_download_open_external">Open externally</string>
     <string name="browser_download_failed">Download failed: %1$s</string>
     <string name="browser_download_unsupported">This download method is not supported</string>
     <string name="browser_download_permission_denied">Storage permission is required to download files</string>
