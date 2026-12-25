@@ -703,11 +703,12 @@ fun BrowserScreen(
                                         ): Boolean {
                                             val pending = pendingBlobDownloads.remove(requestId) ?: return false
                                             if (totalSize < 0L || totalSize > DownloadHelper.MAX_BLOB_STREAM_BYTES) {
+                                                val detail = ctx.getString(
+                                                    R.string.browser_download_too_large,
+                                                    DownloadHelper.MAX_BLOB_STREAM_MB,
+                                                )
+                                                onBlobFailed(requestId, pending.first, detail)
                                                 mainHandler.post {
-                                                    val detail = ctx.getString(
-                                                        R.string.browser_download_too_large,
-                                                        DownloadHelper.MAX_BLOB_STREAM_MB,
-                                                    )
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
                                                 return false

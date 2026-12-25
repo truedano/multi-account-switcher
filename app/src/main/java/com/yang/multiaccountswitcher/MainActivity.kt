@@ -213,9 +213,7 @@ class MainActivity : AppCompatActivity() {
                 it.status == com.yang.multiaccountswitcher.ui.DownloadItemStatus.IN_PROGRESS
             }
 
-            BackHandler(enabled = state.showDownloads) {
-                vm.closeDownloads()
-            }
+            val isAppLocked = state.settings.appLockEnabled && !isUnlocked
 
             LaunchedEffect(lifecycleOwner, state.showDownloads) {
                 if (!state.showDownloads) return@LaunchedEffect
@@ -305,6 +303,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                 ) { _ ->
+                    Box(modifier = Modifier.fillMaxSize()) {
                     when {
                         !state.isMultiProfileSupported -> {
                             UnsupportedScreen(modifier = Modifier.systemBarsPadding())
@@ -321,7 +320,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
 
-                        state.settings.appLockEnabled && !isUnlocked -> {
+                        isAppLocked -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -362,20 +361,6 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }
                             }
-                        }
-
-                        state.showDownloads -> {
-                            DownloadsScreen(
-                                downloads = downloads,
-                                onBack = vm::closeDownloads,
-                                onOpenFile = { record ->
-                                    val uri = record.uri ?: return@DownloadsScreen
-                                    if (!DownloadHelper.openDownloadedFile(context, uri, record.mimeType, record.filename)) {
-                                        vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
-                                    }
-                                },
-                                onClearFinished = vm::clearFinishedDownloads,
-                            )
                         }
 
                         state.showSettings -> {
@@ -456,6 +441,23 @@ class MainActivity : AppCompatActivity() {
                                 onDeleteAccount = vm::deleteAccount,
                             )
                         }
+                    }
+
+                    if (state.isMultiProfileSupported && !state.isLoading && !isAppLocked && state.showDownloads) {
+                        BackHandler { vm.closeDownloads() }
+                        DownloadsScreen(
+                            downloads = downloads,
+                            onBack = vm::closeDownloads,
+                            onOpenFile = { record ->
+                                val uri = record.uri ?: return@DownloadsScreen
+                                if (!DownloadHelper.openDownloadedFile(context, uri, record.mimeType, record.filename)) {
+                                    vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
+                                }
+                            },
+                            onClearFinished = vm::clearFinishedDownloads,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     }
                 }
 

@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.2.0` — 新增獨立「下載」頁面查看即時下載進度、開啟已完成檔案與清除已完成紀錄，並移除瀏覽頁底部遮擋輸入框的大型完成 Snackbar（改用短 Toast 提示）。 / Add a dedicated Downloads screen for live progress, opening completed files, and clearing finished items, replacing the large bottom completion Snackbar with a lightweight Toast.
+> **最新版本 / Latest Release**: `v1.2.1` — 修正切至「下載」頁面時銷毀 `BrowserScreen` 導致 `blob:` 下載中斷並卡在「準備下載…」的問題。 / Fix `blob:` downloads stalling on "Starting…" when opening the Downloads screen by keeping `BrowserScreen` mounted underneath.
 
 ---
 
