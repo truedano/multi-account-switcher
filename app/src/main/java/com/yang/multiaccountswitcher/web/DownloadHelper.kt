@@ -48,10 +48,18 @@ sealed interface DownloadStatusResult {
     ) : DownloadStatusResult
 }
 
+data class ActiveDownloadProgress(
+    val id: String,
+    val filename: String,
+    val bytesDownloaded: Long,
+    val totalBytes: Long,
+)
+
 class BlobDownloadStream(
     val filename: String,
     val uri: Uri,
     val mimeType: String,
+    val totalBytes: Long = -1L,
     private val outputStream: OutputStream,
     private val resolver: ContentResolver?,
     private val file: File?,
@@ -59,6 +67,9 @@ class BlobDownloadStream(
 ) {
     private var closed = false
     private var bytesWritten = 0L
+
+    @Synchronized
+    fun currentBytesWritten(): Long = bytesWritten
 
     @Synchronized
     fun writeBase64Chunk(base64Chunk: String) {
@@ -113,6 +124,7 @@ object DownloadHelper {
         context: Context,
         suggestedFilename: String?,
         fallbackMimeType: String?,
+        totalBytes: Long = -1L,
     ): Result<BlobDownloadStream> {
         return runCatching {
             if (!hasLegacyStoragePermission(context)) {
@@ -154,6 +166,7 @@ object DownloadHelper {
                     filename = filename,
                     uri = insertedUri,
                     mimeType = mimeType,
+                    totalBytes = totalBytes,
                     outputStream = out,
                     resolver = resolver,
                     file = null,
@@ -179,6 +192,7 @@ object DownloadHelper {
                     filename = filename,
                     uri = uri,
                     mimeType = mimeType,
+                    totalBytes = totalBytes,
                     outputStream = out,
                     resolver = null,
                     file = target,
@@ -358,6 +372,59 @@ object DownloadHelper {
                 )
             }
             SavedDownload(filename = filename, uri = uri, mimeType = mimeType)
+        }
+    }
+
+    fun queryActiveDownloads(
+        context: Context,
+        downloadIds: Set<Long>,
+    ): List<ActiveDownloadProgress> {
+        if (downloadIds.isEmpty()) return emptyList()
+        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val query = DownloadManager.Query()
+            .setFilterById(*downloadIds.toLongArray())
+            .setFilterByStatus(
+                DownloadManager.STATUS_PENDING or
+                    DownloadManager.STATUS_RUNNING or
+                    DownloadManager.STATUS_PAUSED,
+            )
+        val items = mutableListOf<ActiveDownloadProgress>()
+        runCatching {
+            downloadManager.query(query)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
+                val titleIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
+                val downloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                while (cursor.moveToNext()) {
+                    if (idIdx < 0) continue
+                    val id = cursor.getLong(idIdx)
+                    val title = if (titleIdx >= 0) {
+                        cursor.getString(titleIdx)?.takeIf { it.isNotBlank() } ?: "download"
+                    } else {
+                        "download"
+                    }
+                    val downloaded = if (downloadedIdx >= 0) cursor.getLong(downloadedIdx).coerceAtLeast(0L) else 0L
+                    val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+                    items.add(
+                        ActiveDownloadProgress(
+                            id = "dm:$id",
+                            filename = title,
+                            bytesDownloaded = downloaded,
+                            totalBytes = total,
+                        ),
+                    )
+                }
+            }
+        }
+        return items
+    }
+
+    fun formatDownloadSize(bytes: Long): String {
+        if (bytes < 0L) return ""
+        return when {
+            bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+            else -> "$bytes B"
         }
     }
 

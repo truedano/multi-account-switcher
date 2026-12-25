@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -65,6 +68,7 @@ import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.components.AppUpdateDialog
 import com.yang.multiaccountswitcher.ui.screens.AccountListScreen
 import com.yang.multiaccountswitcher.ui.screens.BrowserScreen
+import com.yang.multiaccountswitcher.ui.screens.DownloadsScreen
 import com.yang.multiaccountswitcher.ui.screens.SettingsScreen
 import com.yang.multiaccountswitcher.ui.screens.UnsupportedScreen
 import com.yang.multiaccountswitcher.ui.theme.MultiAccountTheme
@@ -73,7 +77,10 @@ import com.yang.multiaccountswitcher.updater.UpdateUiState
 import com.yang.multiaccountswitcher.web.DownloadHelper
 import com.yang.multiaccountswitcher.web.DownloadStatusResult
 import com.yang.multiaccountswitcher.web.ProfileManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object AppInfo {
     const val DISPLAY_NAME: String = "Multi-Account Switcher"
@@ -201,6 +208,31 @@ class MainActivity : AppCompatActivity() {
                 updateManager.checkForUpdates(isManual = false)
             }
 
+            val downloads by vm.downloads.collectAsStateWithLifecycle()
+            val activeDownloadCount = downloads.count {
+                it.status == com.yang.multiaccountswitcher.ui.DownloadItemStatus.IN_PROGRESS
+            }
+
+            BackHandler(enabled = state.showDownloads) {
+                vm.closeDownloads()
+            }
+
+            LaunchedEffect(lifecycleOwner, state.showDownloads) {
+                if (!state.showDownloads) return@LaunchedEffect
+                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        val ids = vm.trackedDownloadIdsSnapshot()
+                        if (ids.isNotEmpty()) {
+                            val progress = withContext(Dispatchers.IO) {
+                                DownloadHelper.queryActiveDownloads(context, ids)
+                            }
+                            vm.applySystemDownloadProgress(progress)
+                        }
+                        delay(600L)
+                    }
+                }
+            }
+
             DisposableEffect(context, vm) {
                 val receiver = object : BroadcastReceiver() {
                     override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -209,28 +241,29 @@ class MainActivity : AppCompatActivity() {
                         if (downloadId <= 0L || !vm.consumeTrackedDownload(downloadId)) return
                         when (val status = DownloadHelper.queryCompletedDownload(context, downloadId)) {
                             is DownloadStatusResult.Success -> {
-                                val fileUri = status.uri
-                                if (fileUri != null) {
-                                    vm.showMessageWithAction(
-                                        msg = UiText.Resource(R.string.browser_download_completed, status.filename),
-                                        actionLabel = UiText.Resource(R.string.browser_download_open),
-                                        onAction = {
-                                            if (!DownloadHelper.openDownloadedFile(context, fileUri, status.mimeType, status.filename)) {
-                                                vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
-                                            }
-                                        },
-                                    )
-                                } else {
-                                    vm.showMessage(UiText.Resource(R.string.browser_download_completed, status.filename))
-                                }
+                                vm.markSystemDownloadCompleted(
+                                    downloadId = downloadId,
+                                    filename = status.filename,
+                                    uri = status.uri,
+                                    mimeType = status.mimeType,
+                                )
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.downloads_toast_completed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             }
                             is DownloadStatusResult.Failed -> {
-                                vm.showMessage(
-                                    UiText.Resource(
-                                        R.string.browser_download_failed,
-                                        "${status.filename} (${status.reason})",
-                                    ),
+                                vm.markDownloadFailed(
+                                    id = "dm:$downloadId",
+                                    filename = status.filename,
+                                    errorMessage = status.reason,
                                 )
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.browser_download_failed, status.reason),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             }
                             null -> Unit
                         }
@@ -331,6 +364,20 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
 
+                        state.showDownloads -> {
+                            DownloadsScreen(
+                                downloads = downloads,
+                                onBack = vm::closeDownloads,
+                                onOpenFile = { record ->
+                                    val uri = record.uri ?: return@DownloadsScreen
+                                    if (!DownloadHelper.openDownloadedFile(context, uri, record.mimeType, record.filename)) {
+                                        vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
+                                    }
+                                },
+                                onClearFinished = vm::clearFinishedDownloads,
+                            )
+                        }
+
                         state.showSettings -> {
                             SettingsScreen(
                                 currentGlobalStartUrl = state.settings.globalStartUrl,
@@ -370,11 +417,23 @@ class MainActivity : AppCompatActivity() {
                                 onSwitchAccount = vm::openAccount,
                                 onBackToList = vm::backToList,
                                 onOpenSettings = vm::openSettings,
+                                onOpenDownloads = vm::openDownloads,
+                                activeDownloadCount = activeDownloadCount,
                                 onUpdateLastUrl = { url -> vm.updateLastUrl(account.id, url) },
                                 onClearAccountData = { activeWebView, onCompleted ->
                                     vm.clearAccountData(account.id, activeWebView, onCompleted)
                                 },
                                 onDownloadEnqueued = vm::trackDownload,
+                                onBlobProgress = vm::updateBlobDownloadProgress,
+                                onBlobCompleted = { requestId, saved ->
+                                    vm.markDownloadCompleted("blob:$requestId", saved)
+                                },
+                                onDataDownloadCompleted = { saved ->
+                                    vm.markDownloadCompleted("data:${java.util.UUID.randomUUID()}", saved)
+                                },
+                                onBlobFailed = { requestId, filename, reason ->
+                                    vm.markDownloadFailed("blob:$requestId", filename, reason)
+                                },
                                 onMessageWithAction = vm::showMessageWithAction,
                                 onMessage = vm::showMessage,
                             )
@@ -386,6 +445,8 @@ class MainActivity : AppCompatActivity() {
                                 warmAccountIds = state.warmAccountIds,
                                 onOpenAccount = vm::openAccount,
                                 onOpenSettings = vm::openSettings,
+                                onOpenDownloads = vm::openDownloads,
+                                activeDownloadCount = activeDownloadCount,
                                 onReorderAccounts = vm::reorderAccounts,
                                 onEditAccount = vm::renameAndEditAccount,
                                 onAddAccount = vm::addAccount,

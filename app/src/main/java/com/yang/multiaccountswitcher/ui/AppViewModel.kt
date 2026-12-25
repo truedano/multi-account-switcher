@@ -1,5 +1,6 @@
 package com.yang.multiaccountswitcher.ui
 
+import android.net.Uri
 import android.webkit.WebView
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -13,7 +14,9 @@ import com.yang.multiaccountswitcher.domain.AccountBackupData
 import com.yang.multiaccountswitcher.domain.InvalidStartUrlException
 import com.yang.multiaccountswitcher.domain.StartUrlError
 import com.yang.multiaccountswitcher.domain.UrlPolicy
+import com.yang.multiaccountswitcher.web.ActiveDownloadProgress
 import com.yang.multiaccountswitcher.web.ProfileManager
+import com.yang.multiaccountswitcher.web.SavedDownload
 import com.yang.multiaccountswitcher.web.WebViewPool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,31 @@ data class MessageAction(
     val onAction: () -> Unit,
 )
 
+enum class DownloadItemStatus {
+    IN_PROGRESS,
+    COMPLETED,
+    FAILED,
+}
+
+data class DownloadRecord(
+    val id: String,
+    val filename: String,
+    val status: DownloadItemStatus,
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = -1L,
+    val uri: Uri? = null,
+    val mimeType: String? = null,
+    val errorMessage: String? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+) {
+    val progressFraction: Float?
+        get() = if (totalBytes > 0L) {
+            (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+}
+
 data class AppUiState(
     val isLoading: Boolean = true,
     val isMultiProfileSupported: Boolean = true,
@@ -33,6 +61,7 @@ data class AppUiState(
     val activeAccountId: String? = null,
     val warmAccountIds: Set<String> = emptySet(),
     val showSettings: Boolean = false,
+    val showDownloads: Boolean = false,
     val message: UiText? = null,
     val messageAction: MessageAction? = null,
 ) {
@@ -48,13 +77,150 @@ class AppViewModel(
 
     val webViewPool = WebViewPool(profileManager = profileManager)
     private val trackedDownloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val downloadRecordsMap = linkedMapOf<String, DownloadRecord>()
+    private val _downloads = MutableStateFlow<List<DownloadRecord>>(emptyList())
+    val downloads: StateFlow<List<DownloadRecord>> = _downloads.asStateFlow()
 
-    fun trackDownload(downloadId: Long) {
+    fun trackDownload(downloadId: Long, filename: String? = null) {
         trackedDownloadIds.add(downloadId)
+        if (!filename.isNullOrBlank()) {
+            upsertDownloadRecord(
+                DownloadRecord(
+                    id = "dm:$downloadId",
+                    filename = filename,
+                    status = DownloadItemStatus.IN_PROGRESS,
+                ),
+            )
+        }
     }
 
     fun consumeTrackedDownload(downloadId: Long): Boolean {
         return trackedDownloadIds.remove(downloadId)
+    }
+
+    fun trackedDownloadIdsSnapshot(): Set<Long> = trackedDownloadIds.toSet()
+
+    fun applySystemDownloadProgress(items: List<ActiveDownloadProgress>) {
+        synchronized(downloadRecordsMap) {
+            for (item in items) {
+                val existing = downloadRecordsMap[item.id]
+                if (existing != null && existing.status != DownloadItemStatus.IN_PROGRESS) continue
+                downloadRecordsMap[item.id] = DownloadRecord(
+                    id = item.id,
+                    filename = item.filename,
+                    status = DownloadItemStatus.IN_PROGRESS,
+                    bytesDownloaded = item.bytesDownloaded,
+                    totalBytes = item.totalBytes,
+                    updatedAtMillis = existing?.updatedAtMillis ?: System.currentTimeMillis(),
+                )
+            }
+            publishDownloadsLocked()
+        }
+    }
+
+    fun updateBlobDownloadProgress(
+        requestId: String,
+        filename: String,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+    ) {
+        upsertDownloadRecord(
+            DownloadRecord(
+                id = "blob:$requestId",
+                filename = filename,
+                status = DownloadItemStatus.IN_PROGRESS,
+                bytesDownloaded = bytesDownloaded,
+                totalBytes = totalBytes,
+            ),
+        )
+    }
+
+    fun markDownloadCompleted(id: String, saved: SavedDownload) {
+        upsertDownloadRecord(
+            DownloadRecord(
+                id = id,
+                filename = saved.filename,
+                status = DownloadItemStatus.COMPLETED,
+                bytesDownloaded = if (saved.mimeType.isNotEmpty()) {
+                    downloadRecordsMap[id]?.bytesDownloaded ?: 0L
+                } else 0L,
+                totalBytes = downloadRecordsMap[id]?.totalBytes ?: -1L,
+                uri = saved.uri,
+                mimeType = saved.mimeType,
+            ),
+        )
+    }
+
+    fun markSystemDownloadCompleted(
+        downloadId: Long,
+        filename: String,
+        uri: Uri?,
+        mimeType: String?,
+    ) {
+        val id = "dm:$downloadId"
+        val prev = synchronized(downloadRecordsMap) { downloadRecordsMap[id] }
+        upsertDownloadRecord(
+            DownloadRecord(
+                id = id,
+                filename = filename,
+                status = DownloadItemStatus.COMPLETED,
+                bytesDownloaded = prev?.totalBytes?.takeIf { it > 0L } ?: prev?.bytesDownloaded ?: 0L,
+                totalBytes = prev?.totalBytes ?: -1L,
+                uri = uri,
+                mimeType = mimeType,
+            ),
+        )
+    }
+
+    fun markDownloadFailed(id: String, filename: String, errorMessage: String) {
+        upsertDownloadRecord(
+            DownloadRecord(
+                id = id,
+                filename = filename,
+                status = DownloadItemStatus.FAILED,
+                errorMessage = errorMessage,
+            ),
+        )
+    }
+
+    fun clearFinishedDownloads() {
+        synchronized(downloadRecordsMap) {
+            val iter = downloadRecordsMap.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                if (entry.value.status != DownloadItemStatus.IN_PROGRESS) {
+                    iter.remove()
+                }
+            }
+            publishDownloadsLocked()
+        }
+    }
+
+    private fun upsertDownloadRecord(record: DownloadRecord) {
+        synchronized(downloadRecordsMap) {
+            downloadRecordsMap[record.id] = record
+            trimDownloadRecordsLocked()
+            publishDownloadsLocked()
+        }
+    }
+
+    private fun trimDownloadRecordsLocked() {
+        if (downloadRecordsMap.size <= MAX_DOWNLOAD_RECORDS) return
+        val removable = downloadRecordsMap.entries
+            .filter { it.value.status != DownloadItemStatus.IN_PROGRESS }
+            .sortedBy { it.value.updatedAtMillis }
+        for (entry in removable) {
+            if (downloadRecordsMap.size <= MAX_DOWNLOAD_RECORDS) break
+            downloadRecordsMap.remove(entry.key)
+        }
+    }
+
+    private fun publishDownloadsLocked() {
+        _downloads.value = downloadRecordsMap.values
+            .sortedWith(
+                compareBy<DownloadRecord> { it.status != DownloadItemStatus.IN_PROGRESS }
+                    .thenByDescending { it.updatedAtMillis },
+            )
     }
 
     private val _uiState = MutableStateFlow(
@@ -156,11 +322,19 @@ class AppViewModel(
     }
 
     fun openSettings() {
-        _uiState.update { it.copy(showSettings = true) }
+        _uiState.update { it.copy(showSettings = true, showDownloads = false) }
     }
 
     fun closeSettings() {
         _uiState.update { it.copy(showSettings = false) }
+    }
+
+    fun openDownloads() {
+        _uiState.update { it.copy(showDownloads = true, showSettings = false) }
+    }
+
+    fun closeDownloads() {
+        _uiState.update { it.copy(showDownloads = false) }
     }
 
     fun renameAndEditAccount(
@@ -358,5 +532,6 @@ class AppViewModel(
 
     companion object {
         private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
+        private const val MAX_DOWNLOAD_RECORDS = 50
     }
 }

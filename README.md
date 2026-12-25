@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.1.11` — 明文 `http://` 連結與下載改於導覽前攔截並提示「外部開啟」（交給系統瀏覽器），且限制 `DownloadManager` 僅在 `https://` 請求附帶 Cookie。 / Intercept cleartext `http://` links and downloads before navigation with an "Open externally" prompt, and restrict `DownloadManager` cookies strictly to `https://`.
+> **最新版本 / Latest Release**: `v1.2.0` — 新增獨立「下載」頁面查看即時下載進度、開啟已完成檔案與清除已完成紀錄，並移除瀏覽頁底部遮擋輸入框的大型完成 Snackbar（改用短 Toast 提示）。 / Add a dedicated Downloads screen for live progress, opening completed files, and clearing finished items, replacing the large bottom completion Snackbar with a lightweight Toast.
 
 ---
 
@@ -33,7 +33,7 @@
 - **返回鍵**：有上一頁時先回網頁上一頁，沒有才回到帳號列表。
 - **房子圖示**：回到該帳號的起始網址。
 - **重新整理**：重新載入目前網頁。
-- **更多選單（`⋮`）**：可切換 **電腦版／手機版網頁**、**用外部瀏覽器開啟**，或 **清除此帳號資料**（登出）。
+- **更多選單（`⋮`）**：可切換 **電腦版／手機版網頁**、進入獨立 **「下載」** 頁面（查看即時進度與開啟檔案）、**用外部瀏覽器開啟**，或 **清除此帳號資料**（登出）。
 - 支援雙指縮放與標準 viewport 排版（隱藏預設縮放浮動鈕），以及摺疊機內外螢幕切換時保持畫面不重建。
 - 支援檔案上傳、圖片貼上、檔案下載，以及網頁語音／相機權限詢問。
 
@@ -79,7 +79,7 @@
 - **Back button**: Goes back in web history first; returns to the account list when at the first page.
 - **Home icon**: Returns to the account's start URL.
 - **Reload icon**: Reloads the current page.
-- **More Menu (`⋮`)**: Toggle **Desktop / Mobile site**, **Open in external browser**, or **Clear this account's data** (sign out).
+- **More Menu (`⋮`)**: Toggle **Desktop / Mobile site**, open the dedicated **Downloads** screen (live progress and file opening), **Open in external browser**, or **Clear this account's data** (sign out).
 - Supports pinch-to-zoom with standard viewport scaling (without floating zoom controls) and keeps the current state when switching between foldable inner/outer screens.
 - Supports file upload, image pasting, file downloads, and microphone/camera prompts for trusted HTTPS sites.
 

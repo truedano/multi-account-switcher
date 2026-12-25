@@ -119,9 +119,15 @@ fun BrowserScreen(
     onSwitchAccount: (String) -> Unit,
     onBackToList: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
+    activeDownloadCount: Int = 0,
     onUpdateLastUrl: (String) -> Unit,
     onClearAccountData: (activeWebView: WebView?, onCompleted: () -> Unit) -> Unit,
-    onDownloadEnqueued: (Long) -> Unit,
+    onDownloadEnqueued: (Long, String?) -> Unit,
+    onBlobProgress: (requestId: String, filename: String, bytesDownloaded: Long, totalBytes: Long) -> Unit = { _, _, _, _ -> },
+    onBlobCompleted: (requestId: String, saved: SavedDownload) -> Unit = { _, _ -> },
+    onDataDownloadCompleted: (saved: SavedDownload) -> Unit = {},
+    onBlobFailed: (requestId: String, filename: String, reason: String) -> Unit = { _, _, _ -> },
     onMessageWithAction: (UiText, UiText, () -> Unit) -> Unit,
     onMessage: (UiText) -> Unit,
     modifier: Modifier = Modifier,
@@ -148,6 +154,7 @@ fun BrowserScreen(
     var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val pendingBlobDownloads = remember(account.id) { ConcurrentHashMap<String, Pair<String, String?>>() }
     val activeBlobStreams = remember(account.id) { ConcurrentHashMap<String, BlobDownloadStream>() }
+    val lastBlobProgressAt = remember(account.id) { ConcurrentHashMap<String, Long>() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
@@ -241,8 +248,12 @@ fun BrowserScreen(
             pendingWebPermission = null
             pendingDownloadAction = null
             pendingBlobDownloads.clear()
-            activeBlobStreams.values.forEach { it.abort() }
+            activeBlobStreams.forEach { (id, stream) ->
+                stream.abort()
+                onBlobFailed(id, stream.filename, context.getString(R.string.download_error_unknown))
+            }
             activeBlobStreams.clear()
+            lastBlobProgressAt.clear()
             profileManager.flushCookies(account.id)
             val urlNow = webViewRef?.url
             if (UrlPolicy.isPersistableLastUrl(urlNow)) {
@@ -390,6 +401,21 @@ fun BrowserScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (activeDownloadCount > 0) {
+                                            stringResource(R.string.browser_menu_downloads_active, activeDownloadCount)
+                                        } else {
+                                            stringResource(R.string.browser_menu_downloads)
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenDownloads()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.browser_menu_open_external)) },
                                 onClick = {
                                     showMoreMenu = false
@@ -504,7 +530,12 @@ fun BrowserScreen(
                                             fallbackMimeType = mimeType,
                                         )
                                         result.onSuccess { saved ->
-                                            notifySavedDownload(saved)
+                                            onDataDownloadCompleted(saved)
+                                            android.widget.Toast.makeText(
+                                                ctx,
+                                                ctx.getString(R.string.downloads_toast_completed),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
                                         }.onFailure { err ->
                                             val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
                                             onMessage(UiText.Resource(R.string.browser_download_failed, detail))
@@ -515,7 +546,12 @@ fun BrowserScreen(
                                         val filename = DownloadHelper.guessFilename(url, contentDisposition, mimeType)
                                         val requestId = UUID.randomUUID().toString()
                                         pendingBlobDownloads[requestId] = filename to mimeType
-                                        onMessage(UiText.Resource(R.string.browser_download_saving, filename))
+                                        onBlobProgress(requestId, filename, 0L, -1L)
+                                        android.widget.Toast.makeText(
+                                            ctx,
+                                            ctx.getString(R.string.downloads_toast_started),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
                                         val escapedUrl = org.json.JSONObject.quote(url)
                                         val escapedId = org.json.JSONObject.quote(requestId)
                                         val maxBytes = DownloadHelper.MAX_BLOB_STREAM_BYTES
@@ -640,8 +676,12 @@ fun BrowserScreen(
                                         referer = targetView.url ?: webView.url,
                                     )
                                     result.onSuccess { enqueued ->
-                                        onDownloadEnqueued(enqueued.downloadId)
-                                        onMessage(UiText.Resource(R.string.browser_download_started, enqueued.filename))
+                                        onDownloadEnqueued(enqueued.downloadId, enqueued.filename)
+                                        android.widget.Toast.makeText(
+                                            ctx,
+                                            ctx.getString(R.string.downloads_toast_started),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
                                     }.onFailure { err ->
                                         val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
                                         onMessage(UiText.Resource(R.string.browser_download_failed, detail))
@@ -679,14 +719,18 @@ fun BrowserScreen(
                                                 context = ctx,
                                                 suggestedFilename = finalName,
                                                 fallbackMimeType = finalMime,
+                                                totalBytes = totalSize,
                                             ).getOrElse { err ->
+                                                val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
+                                                onBlobFailed(requestId, finalName, detail)
                                                 mainHandler.post {
-                                                    val detail = err.message ?: ctx.getString(R.string.browser_download_unsupported)
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
                                                 return false
                                             }
                                             activeBlobStreams.put(requestId, stream)?.abort()
+                                            lastBlobProgressAt[requestId] = android.os.SystemClock.elapsedRealtime()
+                                            onBlobProgress(requestId, stream.filename, 0L, totalSize)
                                             return true
                                         }
 
@@ -695,12 +739,21 @@ fun BrowserScreen(
                                             val stream = activeBlobStreams[requestId] ?: return false
                                             return try {
                                                 stream.writeBase64Chunk(base64Chunk)
+                                                val written = stream.currentBytesWritten()
+                                                val now = android.os.SystemClock.elapsedRealtime()
+                                                val last = lastBlobProgressAt[requestId] ?: 0L
+                                                if (now - last >= 100L || (stream.totalBytes > 0L && written >= stream.totalBytes)) {
+                                                    lastBlobProgressAt[requestId] = now
+                                                    onBlobProgress(requestId, stream.filename, written, stream.totalBytes)
+                                                }
                                                 true
                                             } catch (err: Exception) {
                                                 activeBlobStreams.remove(requestId)?.abort()
                                                 pendingBlobDownloads.remove(requestId)
+                                                lastBlobProgressAt.remove(requestId)
+                                                val detail = err.message ?: ctx.getString(R.string.download_error_unknown)
+                                                onBlobFailed(requestId, stream.filename, detail)
                                                 mainHandler.post {
-                                                    val detail = err.message ?: ctx.getString(R.string.download_error_unknown)
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
                                                 false
@@ -710,6 +763,7 @@ fun BrowserScreen(
                                         @JavascriptInterface
                                         fun finishBlobStream(requestId: String) {
                                             pendingBlobDownloads.remove(requestId)
+                                            lastBlobProgressAt.remove(requestId)
                                             val stream = activeBlobStreams.remove(requestId) ?: return
                                             val result = runCatching { stream.finish() }
                                             if (result.isFailure) {
@@ -717,9 +771,15 @@ fun BrowserScreen(
                                             }
                                             mainHandler.post {
                                                 result.onSuccess { saved ->
-                                                    notifySavedDownload(saved)
+                                                    onBlobCompleted(requestId, saved)
+                                                    android.widget.Toast.makeText(
+                                                        ctx,
+                                                        ctx.getString(R.string.downloads_toast_completed),
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
                                                 }.onFailure { err ->
                                                     val detail = err.message ?: ctx.getString(R.string.download_error_unknown)
+                                                    onBlobFailed(requestId, stream.filename, detail)
                                                     onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                                 }
                                             }
@@ -729,18 +789,21 @@ fun BrowserScreen(
                                         fun onBlobError(requestId: String, reason: String?) {
                                             val stream = activeBlobStreams.remove(requestId)
                                             val removed = pendingBlobDownloads.remove(requestId)
+                                            lastBlobProgressAt.remove(requestId)
                                             stream?.abort()
                                             if (stream == null && removed == null) return
+                                            val name = stream?.filename ?: removed?.first ?: "download"
+                                            val detail = if (reason == "too_large") {
+                                                ctx.getString(
+                                                    R.string.browser_download_too_large,
+                                                    DownloadHelper.MAX_BLOB_STREAM_MB,
+                                                )
+                                            } else {
+                                                reason?.takeIf { it.isNotBlank() }
+                                                    ?: ctx.getString(R.string.download_error_unknown)
+                                            }
+                                            onBlobFailed(requestId, name, detail)
                                             mainHandler.post {
-                                                val detail = if (reason == "too_large") {
-                                                    ctx.getString(
-                                                        R.string.browser_download_too_large,
-                                                        DownloadHelper.MAX_BLOB_STREAM_MB,
-                                                    )
-                                                } else {
-                                                    reason?.takeIf { it.isNotBlank() }
-                                                        ?: ctx.getString(R.string.download_error_unknown)
-                                                }
                                                 onMessage(UiText.Resource(R.string.browser_download_failed, detail))
                                             }
                                         }
