@@ -100,8 +100,6 @@ fun AccountListScreen(
     warmAccountIds: Set<String> = emptySet(),
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenDownloads: () -> Unit = {},
-    activeDownloadCount: Int = 0,
     onReorderAccounts: (List<String>) -> Unit = {},
     onEditAccount: (
         accountId: String,
@@ -270,15 +268,6 @@ fun AccountListScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 actions = {
-                    TextButton(onClick = onOpenDownloads) {
-                        Text(
-                            if (activeDownloadCount > 0) {
-                                stringResource(R.string.account_downloads_active, activeDownloadCount)
-                            } else {
-                                stringResource(R.string.downloads_title)
-                            },
-                        )
-                    }
                     IconButton(
                         onClick = {
                             if (searchExpanded) {

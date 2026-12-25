@@ -9,6 +9,7 @@ import com.yang.multiaccountswitcher.R
 import com.yang.multiaccountswitcher.data.Account
 import com.yang.multiaccountswitcher.data.AccountRepository
 import com.yang.multiaccountswitcher.data.AppSettings
+import com.yang.multiaccountswitcher.data.DownloadHistoryStore
 import com.yang.multiaccountswitcher.domain.AccountBackupCodec
 import com.yang.multiaccountswitcher.domain.AccountBackupData
 import com.yang.multiaccountswitcher.domain.InvalidStartUrlException
@@ -73,6 +74,7 @@ class AppViewModel(
     private val repository: AccountRepository,
     val profileManager: ProfileManager,
     private val savedStateHandle: SavedStateHandle,
+    private val downloadHistoryStore: DownloadHistoryStore? = null,
 ) : ViewModel() {
 
     val webViewPool = WebViewPool(profileManager = profileManager)
@@ -90,6 +92,7 @@ class AppViewModel(
                     filename = filename,
                     status = DownloadItemStatus.IN_PROGRESS,
                 ),
+                persist = true,
             )
         }
     }
@@ -148,6 +151,7 @@ class AppViewModel(
                 uri = saved.uri,
                 mimeType = saved.mimeType,
             ),
+            persist = true,
         )
     }
 
@@ -169,6 +173,7 @@ class AppViewModel(
                 uri = uri,
                 mimeType = mimeType,
             ),
+            persist = true,
         )
     }
 
@@ -180,11 +185,12 @@ class AppViewModel(
                 status = DownloadItemStatus.FAILED,
                 errorMessage = errorMessage,
             ),
+            persist = true,
         )
     }
 
     fun clearFinishedDownloads() {
-        synchronized(downloadRecordsMap) {
+        val snapshot = synchronized(downloadRecordsMap) {
             val iter = downloadRecordsMap.entries.iterator()
             while (iter.hasNext()) {
                 val entry = iter.next()
@@ -193,14 +199,27 @@ class AppViewModel(
                 }
             }
             publishDownloadsLocked()
+            _downloads.value
         }
+        persistDownloadsAsync(snapshot)
     }
 
-    private fun upsertDownloadRecord(record: DownloadRecord) {
-        synchronized(downloadRecordsMap) {
+    private fun upsertDownloadRecord(record: DownloadRecord, persist: Boolean = false) {
+        val snapshot = synchronized(downloadRecordsMap) {
             downloadRecordsMap[record.id] = record
             trimDownloadRecordsLocked()
             publishDownloadsLocked()
+            if (persist) _downloads.value else null
+        }
+        if (snapshot != null) {
+            persistDownloadsAsync(snapshot)
+        }
+    }
+
+    private fun persistDownloadsAsync(records: List<DownloadRecord>) {
+        val store = downloadHistoryStore ?: return
+        viewModelScope.launch {
+            store.save(records)
         }
     }
 
@@ -232,6 +251,27 @@ class AppViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
+        if (downloadHistoryStore != null) {
+            viewModelScope.launch {
+                val restored = downloadHistoryStore.load()
+                if (restored.isNotEmpty()) {
+                    synchronized(downloadRecordsMap) {
+                        restored.forEach { record ->
+                            if (record.id !in downloadRecordsMap) {
+                                downloadRecordsMap[record.id] = record
+                                if (record.status == DownloadItemStatus.IN_PROGRESS && record.id.startsWith("dm:")) {
+                                    record.id.removePrefix("dm:").toLongOrNull()?.let { dmId ->
+                                        trackedDownloadIds.add(dmId)
+                                    }
+                                }
+                            }
+                        }
+                        trimDownloadRecordsLocked()
+                        publishDownloadsLocked()
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             repository.initializeIfNeeded()
             repository.settings.collect { settings ->

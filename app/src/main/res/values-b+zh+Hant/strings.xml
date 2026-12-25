@@ -19,7 +19,6 @@
     <string name="account_search_cd">搜尋帳號</string>
     <string name="account_search_placeholder">搜尋名稱、群組、網址或備註</string>
     <string name="account_search_clear_cd">清除搜尋</string>
-    <string name="account_downloads_active">下載 (%1$d)</string>
     <string name="account_banner_missing_url_title">尚未設定全域起始網址</string>
     <string name="account_banner_missing_url_body">點此或右上角「設定」輸入要登入的服務網址，即可開始使用。</string>
     <string name="account_filter_all">全部 (%1$d)</string>
@@ -70,8 +69,11 @@
     <string name="browser_menu_downloads_active">下載 (%1$d 進行中)</string>
     <string name="downloads_title">下載</string>
     <string name="downloads_clear_finished">清除已完成</string>
+    <string name="downloads_open_folder">開啟資料夾</string>
+    <string name="downloads_open_folder_failed">無法開啟系統下載資料夾</string>
+    <string name="downloads_status_interrupted">已中斷（App 已關閉）</string>
     <string name="downloads_empty_title">尚無下載項目</string>
-    <string name="downloads_empty_body">本次開啟期間的下載進度與紀錄會顯示在這裡；檔案也會保存在手機的「下載」資料夾。</string>
+    <string name="downloads_empty_body">下載進度與紀錄會顯示在這裡（最多保留 50 筆）；檔案也會保存在手機的「下載」資料夾。</string>
     <string name="downloads_status_in_progress">準備下載…</string>
     <string name="downloads_status_in_progress_size">已下載 %1$s</string>
     <string name="downloads_status_completed">已完成</string>

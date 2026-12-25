@@ -19,7 +19,6 @@
     <string name="account_search_cd">Search accounts</string>
     <string name="account_search_placeholder">Search name, group, URL, or note</string>
     <string name="account_search_clear_cd">Clear search</string>
-    <string name="account_downloads_active">Downloads (%1$d)</string>
     <string name="account_banner_missing_url_title">Global start URL not set</string>
     <string name="account_banner_missing_url_body">Tap here or open Settings to enter the service URL to get started.</string>
     <string name="account_filter_all">All (%1$d)</string>
@@ -70,8 +69,11 @@
     <string name="browser_menu_downloads_active">Downloads (%1$d active)</string>
     <string name="downloads_title">Downloads</string>
     <string name="downloads_clear_finished">Clear finished</string>
+    <string name="downloads_open_folder">Folder</string>
+    <string name="downloads_open_folder_failed">Unable to open Downloads folder</string>
+    <string name="downloads_status_interrupted">Interrupted (app closed)</string>
     <string name="downloads_empty_title">No downloads yet</string>
-    <string name="downloads_empty_body">Download progress and items from this session appear here. Files are also saved in your device Downloads folder.</string>
+    <string name="downloads_empty_body">Download progress and history (up to 50 items) appear here. Files are also saved in your device Downloads folder.</string>
     <string name="downloads_status_in_progress">Starting…</string>
     <string name="downloads_status_in_progress_size">Downloaded %1$s</string>
     <string name="downloads_status_completed">Completed</string>

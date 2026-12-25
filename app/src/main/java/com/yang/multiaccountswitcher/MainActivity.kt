@@ -63,6 +63,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yang.multiaccountswitcher.data.DataStoreAccountRepository
+import com.yang.multiaccountswitcher.data.DownloadHistoryStore
 import com.yang.multiaccountswitcher.ui.AppViewModel
 import com.yang.multiaccountswitcher.ui.UiText
 import com.yang.multiaccountswitcher.ui.components.AppUpdateDialog
@@ -123,6 +124,10 @@ class MainActivity : AppCompatActivity() {
                     ),
                     profileManager = ProfileManager(),
                     savedStateHandle = savedStateHandle,
+                    downloadHistoryStore = DownloadHistoryStore(
+                        dataStore = appContext.appDataStore,
+                        interruptedMessageProvider = { getString(R.string.downloads_status_interrupted) },
+                    ),
                 ) as T
             }
         }
@@ -430,8 +435,6 @@ class MainActivity : AppCompatActivity() {
                                 warmAccountIds = state.warmAccountIds,
                                 onOpenAccount = vm::openAccount,
                                 onOpenSettings = vm::openSettings,
-                                onOpenDownloads = vm::openDownloads,
-                                activeDownloadCount = activeDownloadCount,
                                 onReorderAccounts = vm::reorderAccounts,
                                 onEditAccount = vm::renameAndEditAccount,
                                 onAddAccount = vm::addAccount,
@@ -452,6 +455,15 @@ class MainActivity : AppCompatActivity() {
                                 val uri = record.uri ?: return@DownloadsScreen
                                 if (!DownloadHelper.openDownloadedFile(context, uri, record.mimeType, record.filename)) {
                                     vm.showMessage(UiText.Resource(R.string.browser_download_open_failed))
+                                }
+                            },
+                            onOpenFolder = {
+                                val opened = runCatching {
+                                    startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+                                    true
+                                }.getOrDefault(false)
+                                if (!opened) {
+                                    vm.showMessage(UiText.Resource(R.string.downloads_open_folder_failed))
                                 }
                             },
                             onClearFinished = vm::clearFinishedDownloads,

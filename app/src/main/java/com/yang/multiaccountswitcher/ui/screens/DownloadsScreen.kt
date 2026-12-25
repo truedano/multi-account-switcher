@@ -44,6 +44,7 @@ fun DownloadsScreen(
     downloads: List<DownloadRecord>,
     onBack: () -> Unit,
     onOpenFile: (DownloadRecord) -> Unit,
+    onOpenFolder: () -> Unit = {},
     onClearFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +73,9 @@ fun DownloadsScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = onOpenFolder) {
+                        Text(stringResource(R.string.downloads_open_folder))
+                    }
                     if (hasFinished) {
                         TextButton(onClick = onClearFinished) {
                             Text(stringResource(R.string.downloads_clear_finished))

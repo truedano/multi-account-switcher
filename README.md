@@ -1,6 +1,6 @@
 # 多帳號切換 / Multi-Account Switcher
 
-> **最新版本 / Latest Release**: `v1.2.1` — 修正切至「下載」頁面時銷毀 `BrowserScreen` 導致 `blob:` 下載中斷並卡在「準備下載…」的問題。 / Fix `blob:` downloads stalling on "Starting…" when opening the Downloads screen by keeping `BrowserScreen` mounted underneath.
+> **最新版本 / Latest Release**: `v1.2.2` — 下載紀錄改為本機持久化（最多 50 筆，不含原始 URL）、下載頁新增「開啟資料夾」按鈕，並移除首頁上方多餘的下載按鈕。 / Persist download history locally (up to 50 items, excluding raw URLs), add an "Open folder" button in Downloads, and remove the redundant Downloads button from the home header.
 
 ---
 
